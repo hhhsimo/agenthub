@@ -1,0 +1,13 @@
+node_modules/
+dist/
+hub-dist/
+hub-dist.new/
+.env
+*.log
+.DS_Store
+__pycache__/
+server/config.json
+server/data/
+server/models/
+server/tools/
+server/logs/

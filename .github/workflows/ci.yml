@@ -1,0 +1,33 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency:
+  group: "ci-${{ github.ref }}"
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: [macos-latest, windows-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "*/package-lock.json" }
+      # the same command a user runs, without questions
+      - run: npm run setup -- --yes --projects . --no-service
+      - run: npm --prefix hub run i18n
+      - run: npm test
+      - run: npm --prefix hub run test:e2e
+      - name: service starts, answers and stops
+        run: |
+          npm run service -- install
+          npm run service -- status
+          npm run doctor
+          npm run service -- uninstall
+      - if: failure()
+        shell: bash
+        run: cat server/logs/agent-hub.log || true

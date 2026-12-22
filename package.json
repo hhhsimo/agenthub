@@ -1,0 +1,21 @@
+{
+  "name": "agenthub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Drive Claude Code on your Mac or PC from your phone: launch real terminals, approve actions, follow along.",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/hhhsimo/agenthub.git" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "node scripts/start.mjs",
+    "link": "node scripts/link.mjs",
+    "service": "node scripts/service.mjs",
+    "voice": "node scripts/voice.mjs",
+    "update": "node scripts/update.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "npm --prefix server test"
+  }
+}

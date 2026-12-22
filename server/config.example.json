@@ -1,0 +1,17 @@
+{
+  "projects": [],
+  "projectRoots": [
+    "~/Projects"
+  ],
+  "defaultPermissionMode": "default",
+  "alwaysAsk": [],
+  "ignoreProcesses": [],
+  "tmuxEnabled": true,
+  "tmuxPermissionWaitSec": 120,
+  "transcribeVocabulary": [],
+  "hermes": {
+    "defaultPermissionMode": "default",
+    "lite": true,
+    "autoWarm": false
+  }
+}
