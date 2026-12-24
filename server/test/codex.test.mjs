@@ -10,6 +10,7 @@ import { startMockOpenAI } from "./mock-openai.mjs";
 
 const { codexBin } = await import("../dist/codex/engine.js");
 const bin = codexBin();
+if (!bin && process.env.REQUIRE_CODEX) throw new Error("Codex est installé par la CI mais agenthub ne le trouve pas");
 const skip = bin ? false : "Codex n'est pas installé";
 let h, api, id, codexHome;
 

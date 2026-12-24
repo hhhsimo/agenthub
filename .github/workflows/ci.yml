@@ -23,6 +23,7 @@ jobs:
       - run: npm run setup -- --yes --projects . --agents claude,codex --no-service
       - run: npm --prefix hub run i18n
       - run: npm test
+        env: { REQUIRE_CODEX: "1" }
       - run: npm --prefix hub run test:e2e
       - name: service starts, answers and stops
         run: |

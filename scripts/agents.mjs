@@ -13,10 +13,15 @@ const script = (sh, ps) => (IS_WIN ? { show: `irm ${ps} | iex`, cmd: ["powershel
 function findCodex() {
   const direct = which("codex");
   if (direct || !IS_WIN) return direct;
-  const pkg = path.join(process.env.APPDATA ?? "", "npm", "node_modules", "@openai", "codex");
+  // Le dossier global de npm varie (nvm, préfixe choisi…) : c'est celui qui contient codex.cmd, donc dans le PATH.
+  const dirs = [...(process.env.PATH ?? process.env.Path ?? "").split(path.delimiter), path.join(process.env.APPDATA ?? "", "npm")].filter(Boolean);
   const triple = process.arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
   const name = `codex-win32-${process.arch}`;
-  return [path.join(pkg, "node_modules", "@openai", name), path.join(pkg, "..", name)].map((d) => path.join(d, "vendor", triple, "bin", "codex.exe")).find((p) => fs.existsSync(p));
+  return dirs
+    .map((d) => path.join(d, "node_modules", "@openai"))
+    .flatMap((d) => [path.join(d, "codex", "node_modules", "@openai", name), path.join(d, name)])
+    .map((d) => path.join(d, "vendor", triple, "bin", "codex.exe"))
+    .find((p) => fs.existsSync(p));
 }
 
 /** `install` : commande officielle de l'éditeur, lancée seulement après accord. `login` : à taper une fois dans un terminal. */

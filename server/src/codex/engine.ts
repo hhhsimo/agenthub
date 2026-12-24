@@ -19,10 +19,15 @@ export function codexBin(): string | undefined {
   const direct = findBin("codex");
   if (direct || !IS_WIN) return direct;
   // Windows, installé par npm : `codex.cmd` ne se lance pas directement, le vrai programme est dans le paquet.
-  const pkg = path.join(process.env.APPDATA ?? "", "npm", "node_modules", "@openai", "codex");
+  // Le dossier global de npm varie (nvm, préfixe choisi…) : c'est celui qui contient codex.cmd, donc dans le PATH.
+  const dirs = [...(process.env.PATH ?? process.env.Path ?? "").split(path.delimiter), path.join(process.env.APPDATA ?? "", "npm")].filter(Boolean);
   const triple = process.arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
   const native = `codex-win32-${process.arch}`;
-  return [path.join(pkg, "node_modules", "@openai", native), path.join(pkg, "..", native)].map((d) => path.join(d, "vendor", triple, "bin", "codex.exe")).find((p) => fs.existsSync(p));
+  return dirs
+    .map((d) => path.join(d, "node_modules", "@openai"))
+    .flatMap((d) => [path.join(d, "codex", "node_modules", "@openai", native), path.join(d, native)])
+    .map((d) => path.join(d, "vendor", triple, "bin", "codex.exe"))
+    .find((p) => fs.existsSync(p));
 }
 
 /** auto = relecture automatique des demandes par Codex ; default = lecture seule, le reste se demande. */
