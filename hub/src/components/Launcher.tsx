@@ -9,7 +9,7 @@ import { ago } from "../lib/format";
 import { AgentAvatar } from "./AgentAvatar";
 import { Icon } from "./Icon";
 import { useFixedHead } from "../lib/fixedHead";
-import { defaultMode, EFFORT_LABEL, hermesModeOptions, modeOptions, reasoningLabel, shortModel } from "../lib/modes";
+import { agentName, CLI_COMPANY, CLI_NAME, cliModeOptions, defaultMode, EFFORT_LABEL, hermesModeOptions, isCli, modeOptions, reasoningLabel, shortModel } from "../lib/modes";
 import { isPhone } from "../lib/viewport";
 import { hostName, isWindowsHost, fileManagerName, shortPath } from "../lib/host";
 import { lang, tr } from "../lib/i18n";
@@ -79,8 +79,20 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
   const v9 = contractAtLeast(contract, 9);
   const engines = useHub((s) => s.engines);
   const hermesEngine = v9 ? engines?.find((e) => e.id === "hermes") : undefined;
-  const [engine, setEngine] = useState<EngineId>("claude");
+  // v0.17 : le serveur ne propose que les IA choisies à l'installation, la préférée d'abord
+  const claudeOffered = !engines || engines.some((e) => e.id === "claude");
+  const [pickedEngine, setEngine] = useState<EngineId | null>(null);
+  const engine: EngineId = pickedEngine ?? engines?.find((e) => e.available && (canTerminal || !isCli(e.id)))?.id ?? "claude";
   const hermes = engine === "hermes" && !!hermesEngine?.available;
+  // v0.17 : Gemini et Codex, toujours dans un terminal
+  const cliEngines = v9 && canTerminal ? (engines ?? []).filter((e) => isCli(e.id)) : [];
+  const cli = cliEngines.find((e) => e.id === engine && e.available);
+  const cliModels = cli?.models ?? [];
+  const [pickedCliModel, setCliModel] = useState("");
+  const cliModel = cliModels.find((m) => m.id === pickedCliModel);
+  const cliEfforts = cliModel?.effortLevels ?? [];
+  const [pickedCliEffort, setCliEffort] = useState<EffortLevel | null>(null);
+  const cliEffort = pickedCliEffort && cliEfforts.includes(pickedCliEffort) ? pickedCliEffort : (cliModel?.defaultEffort ?? null);
   const models = useMemo(() => [...(hermesEngine?.models ?? [])].sort((a, b) => Number(b.loaded) - Number(a.loaded) || a.name.localeCompare(b.name)), [hermesEngine]);
   const [pickedModel, setModel] = useState<string>("");
   const model = models.some((m) => m.id === pickedModel) ? pickedModel : hermesEngine?.defaultModel && models.some((m) => m.id === hermesEngine.defaultModel) ? hermesEngine.defaultModel : models[0]?.id ?? "";
@@ -113,10 +125,10 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
   const [pickedEffort, setEffort] = useState<EffortLevel | null>(null);
   const effort = pickedEffort && efforts.includes(pickedEffort) ? pickedEffort : (cm?.defaultEffort ?? null);
 
-  const modes = hermes ? hermesModeOptions(hermesEngine) : modeOptions(contract);
+  const modes = hermes ? hermesModeOptions(hermesEngine) : cli ? cliModeOptions(cli) : modeOptions(contract);
   const [picked, setMode] = useState<PermissionMode | null>(null);
   // tant que l'utilisateur n'a rien choisi : le mode le plus automatique (suit la version du serveur / le moteur)
-  const mode = picked && modes.some((m) => m.value === picked) ? picked : hermes ? hermesEngine!.defaultPermissionMode : defaultMode(contract);
+  const mode = picked && modes.some((m) => m.value === picked) ? picked : hermes ? hermesEngine!.defaultPermissionMode : cli ? cli.defaultPermissionMode : defaultMode(contract);
   const [inTerminal, setInTerminal] = useState(false);
   const [busy, setBusy] = useState<string | null>(null); // id du projet en cours de lancement
   const [filter, setFilter] = useState("");
@@ -153,14 +165,14 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
       const rows = all.map((r) => ({ r, k: rank(r.p) })).filter((x) => x.k >= 0).sort((a, b) => a.k - b.k).map((x) => x.r);
       return rows.length ? [{ title: tr`${rows.length} résultat${rows.length > 1 ? "s" : ""}`, rows }] : [];
     }
-    // sans recherche : épinglés d'abord, puis classé par dernière utilisation de Claude Code
+    // sans recherche : épinglés d'abord, puis classé par dernière utilisation
     const buckets: [string, (r: Row) => boolean][] = [
       [tr`Épinglés`, (r) => pins.includes(r.p.id)],
       [tr`En cours`, (r) => r.p.activeSessions > 0],
       [tr`Cette semaine`, (r) => r.recency > now - 7 * DAY],
       [tr`Ce mois-ci`, (r) => r.recency > now - 31 * DAY],
       [tr`Plus ancien`, (r) => r.recency > 0],
-      [tr`Jamais utilisé avec Claude Code`, () => true],
+      [tr`Jamais utilisé avec un agent`, () => true],
     ];
     const out = new Map<string, Row[]>();
     for (const r of all) {
@@ -186,11 +198,11 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
   // options du lanceur : dépliées sur PC, repliées sur téléphone (résumé d'une ligne)
   const [showOpts, setShowOpts] = useState(() => !isPhone());
   const optsSummary = [
-    hermes ? `Hermes · ${shortModel(model)}` : claudeModel ? (claudeModels.find((m) => m.id === claudeModel)?.name ?? claudeModel) : "Claude Code",
-    !hermes && effort ? EFFORT_LABEL[effort] : null,
+    hermes ? `Hermes · ${shortModel(model)}` : cli ? (cliModel?.name ?? cli.name) : claudeModel ? (claudeModels.find((m) => m.id === claudeModel)?.name ?? claudeModel) : "Claude Code",
+    cli && cliEffort ? EFFORT_LABEL[cliEffort] : !hermes && !cli && effort ? EFFORT_LABEL[effort] : null,
     hermes && reasoning ? tr`réflexion ${reasoningLabel(reasoning).toLowerCase()}` : null,
     modes.find((m) => m.value === mode)?.label,
-    !hermes && canTerminal ? (inTerminal ? "terminal" : "hub") : null,
+    cli ? "terminal" : !hermes && canTerminal ? (inTerminal ? "terminal" : "hub") : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -207,8 +219,11 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
     if (s) navigate(`/s/${s.id}`, true);
   };
 
-  /** Bouton « Claude » d'une ligne : terminal Claude Code dans le dossier. */
+  /** Agent du bouton rapide : le premier proposé qui sait ouvrir un terminal. */
+  const quick: EngineId = engines?.find((e) => e.available && (e.id === "claude" || (canTerminal && isCli(e.id))))?.id ?? "claude";
+  /** Bouton rapide d'une ligne : terminal de l'agent préféré dans le dossier. */
   const quickClaude = (p: Project) => {
+    if (isCli(quick)) return void start(p, { runIn: "terminal", engine: quick, permissionMode: "auto" });
     if (oneTap) return void start(p, { runIn: "terminal" });
     // v0.5 : le Mac exige un premier message → on ouvre le détail, « Dans un terminal » choisi, curseur dans le prompt
     setProjectId(p.id);
@@ -229,6 +244,14 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
         ...(model ? { model } : {}),
         ...(pickedReasoning && reasoning ? { reasoning } : {}),
       });
+    if (cli)
+      return void start(project, {
+        prompt: prompt.trim(),
+        engine: cli.id,
+        runIn: "terminal",
+        ...(cliModel ? { model: cliModel.id } : {}),
+        ...(pickedCliEffort && cliEffort ? { effort: cliEffort } : {}),
+      });
     void start(project, {
       prompt: prompt.trim(),
       ...(canTerminal && inTerminal ? { runIn: "terminal" as const } : {}),
@@ -242,7 +265,11 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
     const bits: (string | null)[] = [locationOf(p.path) || null, p.gitBranch ?? (p.git === false ? tr`pas de git` : null)];
     if (p.activeSessions > 0) bits.push(`${p.activeSessions} agent${p.activeSessions > 1 ? "s" : ""}`);
     else if (r.recency) bits.push(ago(new Date(r.recency).toISOString(), now));
-    if (p.claudeConversations) bits.push(`${p.claudeConversations} conversation${p.claudeConversations > 1 ? "s" : ""}`);
+    const talks = p.agents ? p.agents.reduce((n, a) => n + a.conversations, 0) : (p.claudeConversations ?? 0);
+    if (talks) bits.push(`${talks} conversation${talks > 1 ? "s" : ""}`);
+    // autres agents déjà utilisés dans ce dossier (v0.17)
+    const others = (p.agents ?? []).flatMap((a) => (isCli(a.engine) ? [CLI_NAME[a.engine]] : []));
+    if (others.length) bits.push(others.join(", "));
     if (p.stack?.length) bits.push(p.stack.slice(0, 2).join(", "));
     if (!p.exists) bits.push(tr`dossier introuvable`);
     return bits.filter(Boolean).join(" · ");
@@ -360,14 +387,23 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
         </button>
         {showOpts && (
         <div className="opts">
-        {hermesEngine && (
+        {(hermesEngine || cliEngines.length > 0) && (
           <>
             <h4 className="label">{tr`Moteur`}</h4>
             <div className="segmented" role="radiogroup" aria-label={tr`Moteur`}>
+              {claudeOffered && (
               <button type="button" role="radio" aria-checked={engine === "claude"} className={engine === "claude" ? "on" : ""} onClick={() => setEngine("claude")}>
                 <span>Claude Code</span>
                 <small>{tr`le moteur habituel`}</small>
               </button>
+              )}
+              {cliEngines.map((e) => (
+                <button key={e.id} type="button" role="radio" aria-checked={engine === e.id} className={engine === e.id ? "on" : ""} disabled={!e.available} onClick={() => setEngine(e.id)}>
+                  <span>{e.name}</span>
+                  <small>{e.available ? tr`dans un terminal, quota ${isCli(e.id) ? CLI_COMPANY[e.id] : ""}` : e.reason || tr`indisponible`}</small>
+                </button>
+              ))}
+              {hermesEngine && (
               <button
                 type="button"
                 role="radio"
@@ -379,7 +415,35 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
                 <span>{hermesEngine.name || "Hermes · LM Studio"}</span>
                 <small>{hermesEngine.available ? tr`modèle local, gratuit, hors limites Claude` : hermesEngine.reason || tr`indisponible`}</small>
               </button>
+              )}
             </div>
+            {cli && cliModels.length > 0 && (
+              <>
+                <h4 className="label">
+                  <label htmlFor="cli-model">{tr`Modèle`}</label>
+                </h4>
+                <select id="cli-model" className="field" value={cliModel?.id ?? ""} onChange={(e) => setCliModel(e.target.value)}>
+                  <option value="">{tr`Par défaut (réglage du ${hostName()})`}</option>
+                  {cliModels.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                {cliEfforts.length > 0 && (
+                  <>
+                    <h4 className="label">Effort</h4>
+                    <div className="segmented segmented-compact" role="radiogroup" aria-label="Effort">
+                      {cliEfforts.map((x) => (
+                        <button key={x} type="button" role="radio" aria-checked={cliEffort === x} className={cliEffort === x ? "on" : ""} onClick={() => setCliEffort(x)}>
+                          <span>{EFFORT_LABEL[x]}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
             {hermes && (
               <>
                 <h4 className="label">
@@ -426,7 +490,7 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
           </>
         )}
 
-        {!hermes && claudeModels.length > 0 && (
+        {!hermes && !cli && claudeModels.length > 0 && (
           <>
             <h4 className="label">
               <label htmlFor="claude-model">{tr`Modèle`}</label>
@@ -465,7 +529,7 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
           ))}
         </div>
 
-        {canTerminal && !hermes && (
+        {canTerminal && !hermes && !cli && (
           <>
             <h4 className="label">{tr`Où`}</h4>
             <div className="segmented" role="radiogroup" aria-label={tr`Où lancer l'agent`}>
@@ -543,11 +607,11 @@ export function Launcher({ initialProjectId }: { initialProjectId?: string }) {
                           type="button"
                           className="btn btn-outline project-go"
                           disabled={!r.p.exists || !connected || !!busy}
-                          aria-label={tr`Ouvrir Claude Code dans un terminal : ${r.p.name}`}
+                          aria-label={tr`Ouvrir ${quick === "claude" ? "Claude Code" : agentName(quick)} dans un terminal : ${r.p.name}`}
                           onClick={() => quickClaude(r.p)}
                         >
                           <Icon name="terminal" size={18} />
-                          {busy === r.p.id ? tr`Ouverture…` : "Claude"}
+                          {busy === r.p.id ? tr`Ouverture…` : agentName(quick)}
                         </button>
                       )}
                     </div>

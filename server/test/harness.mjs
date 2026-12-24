@@ -15,7 +15,7 @@ export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const freePort = () => new Promise((r) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
-export async function startHub({ mux = IS_WIN ? "pty" : undefined, env: extra = {} } = {}) {
+export async function startHub({ mux = IS_WIN ? "pty" : undefined, env: extra = {}, config = {} } = {}) {
   // realpath : sous macOS /var est un lien vers /private/var, sous Windows TEMP peut être un nom court (RUNNER~1)
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "agenthub-test-")));
   const home = path.join(root, "home");
@@ -30,11 +30,11 @@ export async function startHub({ mux = IS_WIN ? "pty" : undefined, env: extra = 
     projects: { [project]: trust, [project.replaceAll("\\", "/")]: trust },
   }));
   fs.writeFileSync(path.join(home, ".claude", "settings.json"), "{}");
-  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({ projectRoots: [path.join(home, "code")], defaultPermissionMode: "default", tmuxPermissionWaitSec: 30 }));
+  fs.writeFileSync(path.join(root, "config.json"), JSON.stringify({ projectRoots: [path.join(home, "code")], defaultPermissionMode: "default", tmuxPermissionWaitSec: 30, engines: ["claude", "hermes"], ...config }));
   const api = await startMockAnthropic();
   const port = await freePort();
   const claude = path.join(SERVER, "node_modules", "@anthropic-ai", `claude-agent-sdk-${process.platform}-${process.arch}`, IS_WIN ? "claude.exe" : "claude");
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|AGENT_HUB|TMUX)/i.test(k)));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|AGENT_HUB|TMUX|CODEX|OPENAI)/i.test(k)));
   Object.assign(env, {
     HOME: home, USERPROFILE: home, ...(IS_WIN ? {} : { TMUX_TMPDIR: root }),
     AGENT_HUB_TOKEN: TOKEN, LANG: "fr_FR.UTF-8", AGENT_HUB_HOME: path.join(root, "hub-home"), ...(mux ? { AGENT_HUB_MUX: mux } : {}),

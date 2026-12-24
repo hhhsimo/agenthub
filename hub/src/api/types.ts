@@ -65,6 +65,7 @@ export type Project = {
   lastActivityAt?: string | null;
   lastClaudeAt?: string | null;
   claudeConversations?: number;
+  agents?: { engine: "claude" | "gemini" | "codex"; conversations: number; lastAt?: string }[]; // v0.17 : agents déjà utilisés dans ce dossier
   stack?: string[];
   hasClaudeMd?: boolean;
 };
@@ -117,7 +118,7 @@ export type Media = MessageImage & { sizeBytes?: number };
 export const isVideo = (m: { mediaType?: string | null }) => !!m.mediaType?.startsWith("video/");
 
 // ---------- v0.9 : moteurs (Hermes + LM Studio) ----------
-export type EngineId = "claude" | "hermes";
+export type EngineId = "claude" | "hermes" | "gemini" | "codex"; // gemini (v0.15) et codex (v0.17) : toujours dans un terminal
 export type EngineModel = {
   id: string;
   name: string;
@@ -247,6 +248,8 @@ export type Session = {
   effort?: EffortLevel | null;
   reasoning?: string | null; // v0.10 : Hermes
   hermesSessionId?: string | null;
+  geminiConversationId?: string | null; // v0.15
+  codexSessionId?: string | null; // v0.17
   context?: { usedTokens: number; sizeTokens: number } | null;
 };
 

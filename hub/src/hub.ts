@@ -339,6 +339,20 @@ export async function createSession(body: CreateSessionRequest): Promise<Session
   }
 }
 
+/** v0.17 : continuer ce travail avec une autre IA (nouvelle session, résumé préparé par le serveur). */
+export async function continueWith(s: Session, engine: "claude" | "gemini" | "codex", instruction?: string): Promise<Session | null> {
+  try {
+    const { session } = await api.handoff(conn(), s.id, { engine, ...(instruction ? { prompt: instruction } : {}) });
+    upsertSession(session);
+    store.set((st) => ({ loaded: { ...st.loaded, [session.id]: true } }));
+    void loadMessages(session.id, true);
+    return session;
+  } catch (e) {
+    toast(tr`Passage impossible : ${errText(e)}`, "error");
+    return null;
+  }
+}
+
 /** v0.5 : mettre la session au premier plan sur le Mac (fenêtre Terminal). */
 export async function showOnMac(sessionId: string) {
   try {

@@ -1,6 +1,7 @@
 import type {
   ClaudeUsage,
   EffortLevel,
+  EngineId,
   LocalModelsState,
   Engine,
   CreateSessionRequest,
@@ -81,6 +82,8 @@ export const api = {
     request<{ session: Session }>(conn, "PATCH", `/api/sessions/${encodeURIComponent(id)}`, body),
   session: (conn: Conn, id: string) => request<{ session: Session }>(conn, "GET", `/api/sessions/${encodeURIComponent(id)}`),
   createSession: (conn: Conn, body: CreateSessionRequest) => request<{ session: Session }>(conn, "POST", "/api/sessions", body),
+  handoff: (conn: Conn, id: string, body: { engine: EngineId; prompt?: string }) =>
+    request<{ session: Session }>(conn, "POST", `/api/sessions/${encodeURIComponent(id)}/handoff`, body, 30000),
   messages: (conn: Conn, id: string, after = 0, limit = 500) =>
     request<{ messages: Message[]; lastSeq: number; hasMore: boolean }>(
       conn,

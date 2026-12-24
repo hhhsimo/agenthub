@@ -9,6 +9,7 @@ Issues and pull requests are welcome, in English or French.
 | `server/` | Node/TypeScript server: sessions, terminals, screen, dictation |
 | `server/src/ptymux/` | Built-in terminal multiplexer (Windows, and macOS without tmux) |
 | `server/src/win32/`, `server/scripts/win-helper.ps1` | Windows screen, windows, apps, metrics |
+| `server/src/cli/` | What Gemini and Codex share: sessions read from the screen, detection, launch. To add a tool: one adapter in `adapters.ts` and one folder like `server/src/codex/` |
 | `hub/` | React web app (PWA), plus a mock server in `hub/mock/` |
 | `scripts/` | Setup, service, dictation, update. Plain Node, no dependencies |
 | `docs/API.md` | The API contract between server and hub (in French) |
@@ -19,11 +20,11 @@ Issues and pull requests are welcome, in English or French.
 npm run build                 # install dependencies and build both halves
 npm test                      # tests
 cd server && npm run dev      # server with reload
-cd hub && npm run mock        # fake server on :8788, token "dev" (MOCK_CONTRACT=0.15, MOCK_PLATFORM=win32)
+cd hub && npm run mock        # fake server on :8788, token "dev" (MOCK_CONTRACT=0.15, MOCK_PLATFORM=win32, MOCK_ENGINES=codex,claude)
 cd hub && npm run dev         # app on :5173, wired to the mock
 ```
 
-The server tests run the real Claude Code against a fake local API, in a throwaway home folder: no account, no cost, nothing read from your own setup.
+The server tests run the real Claude Code against a fake local API, in a throwaway home folder: no account, no cost, nothing read from your own setup. The Codex tests do the same with the real Codex, and are skipped if it is not installed (`npm install -g @openai/codex`). Gemini has no such test yet.
 
 ## Ground rules
 

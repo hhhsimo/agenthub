@@ -1,4 +1,4 @@
-# agent-hub : lance `claude` dans tmux pour que le hub (tablette) puisse piloter la session.
+# agenthub : lance `claude` dans tmux pour que le hub (tablette) puisse piloter la session.
 # Sur le Mac rien ne change : même onglet, même affichage. Installé par une ligne dans ~/.zshrc :
 #   source <dossier agenthub>/server/shell/claude-tmux.zsh
 # Contourner une fois : `command claude …` ou `CLAUDE_NO_TMUX=1 claude …`.
@@ -44,3 +44,6 @@ claude() {
     exit
   fi
 }
+
+# Gemini (`agy`) et Codex : même principe, dans un fichier à part.
+[[ -f $AGENT_HUB_DIR/shell/cli-tmux.zsh ]] && source "$AGENT_HUB_DIR/shell/cli-tmux.zsh"

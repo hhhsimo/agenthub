@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Worker } from "node:worker_threads";
+import { enabledEngines } from "./cli/enabled.js";
 import { expandHome, loadConfig } from "./config.js";
 import type { ProjectBase } from "./projectScan.js";
 import { isInside } from "./platform.js";
@@ -19,7 +20,7 @@ let pending: Promise<void> | undefined;
 
 function configKey() {
   const cfg = loadConfig();
-  return { cfg, key: JSON.stringify([cfg.projects, cfg.projectRoots]) };
+  return { cfg, key: JSON.stringify([cfg.projects, cfg.projectRoots, cfg.engines]) };
 }
 
 /** Relance le scan (un seul à la fois). Ne bloque jamais la boucle d'événements. */
@@ -28,7 +29,7 @@ export function refreshProjects(): Promise<void> {
   const { cfg, key } = configKey();
   pending = new Promise<void>((resolve) => {
     const worker = new Worker(new URL("./projectScanWorker.js", import.meta.url), {
-      workerData: { projects: cfg.projects, projectRoots: cfg.projectRoots },
+      workerData: { projects: cfg.projects, projectRoots: cfg.projectRoots, engines: enabledEngines() },
     });
     worker.once("message", (r: { list: ProjectBase[]; exactOnly: string[] }) => {
       cache = { at: Date.now(), key, list: r.list, exactOnly: new Set(r.exactOnly) };

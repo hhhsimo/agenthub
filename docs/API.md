@@ -93,6 +93,7 @@ type Project = {
   claudeConversations?: number; // nombre de conversations Claude Code conservées pour ce dossier
   stack?: string[];         // détecté : "node", "python", "rust", "swift", "go", "web"
   hasClaudeMd?: boolean;
+  agents?: { engine: "claude" | "gemini" | "codex"; conversations: number; lastAt?: string }[]; // v0.17, §7 decies
 };
 ```
 
@@ -840,10 +841,10 @@ Claude Code reste le moteur principal. En option, une session peut tourner avec 
 
 ```ts
 // 200
-{ engines: Engine[] }      // "claude" en premier
+{ engines: Engine[] }      // v0.17 : IA choisies (config.json `engines`), la préférée en premier
 
 type Engine = {
-  id: "claude" | "hermes";
+  id: "claude" | "hermes" | "gemini" | "codex"; // gemini, codex : v0.17, §7 decies
   name: string;            // "Claude Code", "Hermes · LM Studio"
   available: boolean;      // hermes : binaire présent ET serveur LM Studio joignable
   reason?: string;         // si !available, phrase à afficher (ex. « LM Studio n'est pas lancé sur la machine »)
@@ -1053,6 +1054,23 @@ Résumé en **lecture seule** des conversations, pour le widget d'écran d'accue
 
 **Accès** : token habituel, **ou** identité Tailscale (un widget ne peut pas garder de token). `tailscale serve` ajoute `Tailscale-User-Login` ; il est accepté seulement si la connexion vient de la machine elle-même (le relais de `tailscale serve`) et s'il vaut `WIDGET_TAILSCALE_LOGIN` (`.env`). Variable vide → token obligatoire. Aucune autre route n'accepte cette identité.
 
+## 7 decies. Choix des IA, Gemini, Codex, « Continuer avec… » *(v0.17)*
+
+**Choix.** `engines` dans `server/config.json` : IA proposées, la préférée d'abord. Absent : Claude et Hermes, plus Gemini et Codex s'ils sont installés. `GET /api/engines` ne rend que celles-là ; lancer Gemini ou Codex sans l'avoir choisi → `400`.
+
+**Gemini** (Antigravity CLI, `agy`) et **Codex** (Codex CLI) tournent toujours dans un vrai terminal.
+
+- `Engine` : `runIn: ["terminal"]`, `available: false` et `reason` si l'outil n'est pas installé ou pas connecté. `permissionModes` : Gemini `auto`, `acceptEdits`, `default`, `plan` ; Codex `auto`, `acceptEdits`, `default`. `models` peut manquer juste après le démarrage. Pour Gemini, l'effort fait partie de l'id du modèle ; pour Codex, `effortLevels`.
+- `POST /api/sessions` `{ engine, projectPath, prompt?, title?, model?, effort?, permissionMode?, images?, openWindow? }`. `runIn: "sdk"` → `501`. Reprise : `resumeFrom` = id d'une session terminée, le moteur est déduit.
+- `Session` : `source: "tmux"`, `engine`, `geminiConversationId?` / `codexSessionId?` (connus après le premier message).
+- `/screen`, `/keys`, `/terminal`, `/interrupt`, `/messages`, `DELETE` : comme les autres sessions `tmux`. `POST /messages` → `409` si une boîte de dialogue est ouverte.
+- Permissions lues à l'écran → `permission.request`. `toolName` : `"Folder"` (dossier à approuver, une fois par projet), `"Chrome"` (`input.url` = domaine ; `remember` l'autorise pour toutes les sessions Gemini), `"Subagent"`, sinon `"Bash"`. Codex : `canRemember` = ne plus demander pour les commandes qui commencent ainsi. Un autre dialogue donne `waiting_permission` sans demande : y répondre par `/keys`.
+- `PATCH` : `title` seulement ; `model`, `effort`, `permissionMode` → `501`. `stats` reste à 0.
+
+**« Continuer avec… »** `POST /api/sessions/:id/handoff` `{ engine: "claude" | "gemini" | "codex", prompt?, model?, permissionMode?, openWindow? }` → `201 { session }` : nouvelle session de l'autre IA, même projet ; celle de départ reste inchangée. Le serveur écrit un résumé dans `~/.agent-hub/handoffs/` depuis l'historique et git, sans appeler l'IA de départ ; secrets reconnus retirés, au mieux. Sans `prompt`, la nouvelle IA fait le point et attend. `409` si un tour est en cours ou si la conversation est vide ; `400` si `engine` est inconnu ou déjà celui de la session.
+
+**Projets.** `Project.agents` : IA déjà utilisées dans ce dossier (parmi celles choisies). Un tel dossier est un projet, comme avec l'historique Claude Code (§1.1). `conversations: 0` = dossier ouvert dans l'app Antigravity, nombre inconnu.
+
 ---
 
 ## 8. Sécurité & réseau
@@ -1069,6 +1087,7 @@ Résumé en **lecture seule** des conversations, pour le widget d'écran d'accue
 
 | Version | Changements |
 |---|---|
+| 0.17 | **Choix des IA, Gemini, Codex** (§7 decies) : `engines` dans `config.json` ; `engine: "gemini"` et `"codex"` ; `POST /api/sessions/:id/handoff` ; `Project.agents`, `Session.geminiConversationId`, `Session.codexSessionId`. Rien de cassant. |
 | 0.16 | **Langues** : les messages du serveur (`error.message`, titres de demandes, messages système, notifications) sont en français ou en anglais selon l'en-tête `Accept-Language` de la dernière requête `/api` (hors `/api/files`) ; toute langue autre que le français donne l'anglais. Charge utile des notifications : `lang: "fr" \| "en"` en plus. `error.code` ne change pas : c'est lui qu'un client doit tester. |
 | 0.15 | **macOS et Windows** : `platform` et `features` dans `GET /api/health` et `hello` (§2) ; terminaux pilotables sous Windows et sur un Mac sans tmux, par le terminal intégré (§7) ; `resumeFrom` avec `runIn: "sdk"` (§3.2) ; images jointes à un terminal séparées par ` \| ` (§3.5) ; Hermes : mode par défaut `default`, préchauffage automatique coupé par défaut. Rien de cassant. |
 | 0.14 | **Widget iPhone** (§7 nonies) : `GET /api/widget`, lecture seule, accès par identité Tailscale (`WIDGET_TAILSCALE_LOGIN`). Rien de cassant. |

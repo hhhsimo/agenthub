@@ -2,6 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { IS_WIN, isInside } from "./platform.js";
+import { fileURLToPath } from "node:url";
+import { codexRollouts, rolloutMeta } from "./codex/rollouts.js";
 import type { Project } from "./types.js";
 
 /**
@@ -11,7 +13,7 @@ import type { Project } from "./types.js";
  */
 
 export type ProjectBase = Omit<Project, "activeSessions">;
-export type ScanConfig = { projects: { path: string; name?: string }[]; projectRoots: string[] };
+export type ScanConfig = { projects: { path: string; name?: string }[]; projectRoots: string[]; engines?: string[] };
 
 export function slugify(name: string): string {
   return (
@@ -76,6 +78,62 @@ function claudeStats(dir: string): { count: number; last?: number } {
   return { count, last };
 }
 
+type AgentUse = { count: number; last: number };
+type AgentHistory = Map<string, { gemini?: AgentUse; codex?: AgentUse }>;
+
+/**
+ * v0.17 — Dossiers où Gemini (agy, app Antigravity) et Codex ont travaillé. Un dossier où l'un d'eux a tourné est un
+ * projet, exactement comme pour Claude Code.
+ */
+function agentHistory(engines: string[]): AgentHistory {
+  const out: AgentHistory = new Map();
+  const add = (dir: unknown, engine: "gemini" | "codex", at: number, conversations = 1) => {
+    if (typeof dir !== "string" || !path.isAbsolute(dir)) return;
+    const abs = path.resolve(dir);
+    const e = out.get(abs) ?? {};
+    const u = e[engine] ?? { count: 0, last: 0 };
+    e[engine] = { count: u.count + conversations, last: Math.max(u.last, at || 0) };
+    out.set(abs, e);
+  };
+  const json = (f: string): any => {
+    try {
+      return JSON.parse(fs.readFileSync(f, "utf8"));
+    } catch {
+      return undefined;
+    }
+  };
+  const fromUri = (u: unknown) => {
+    try {
+      return typeof u === "string" && u.startsWith("file://") ? fileURLToPath(u) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const g = path.join(os.homedir(), ".gemini");
+  if (engines.includes("gemini")) for (const c of Object.values(json(path.join(g, "antigravity-cli", "cache", "conversation_metadata.json"))?.conversations ?? {}) as any[]) {
+    for (const u of c?.summary?.WorkspaceURIs ?? []) add(fromUri(u), "gemini", Date.parse(c.summary.UpdatedAt));
+  }
+  // Projets ouverts dans l'app Antigravity : le dossier est connu, pas le nombre de conversations.
+  if (engines.includes("gemini")) for (const d of safeReaddir(path.join(g, "config", "projects"))) {
+    const f = path.join(g, "config", "projects", d.name);
+    if (!d.name.endsWith(".json")) continue;
+    for (const r of json(f)?.projectResources?.resources ?? []) {
+      try {
+        add(fromUri(r?.folderUri), "gemini", fs.statSync(f).mtimeMs, 0);
+      } catch {
+        /* supprimé entre-temps */
+      }
+    }
+  }
+  if (engines.includes("codex")) for (const r of codexRollouts()) {
+    const meta = rolloutMeta(r.file);
+    if (meta) add(meta.cwd, "codex", r.mtimeMs);
+  }
+  return out;
+}
+
+let agents: AgentHistory = new Map(); // relu à chaque scan
+
 type DirInfo = {
   entries: fs.Dirent[];
   git: boolean;
@@ -126,7 +184,12 @@ function describe(dir: string, info: DirInfo, name: string, group?: string): Omi
       }
     }
   }
-  const last = Math.max(lastMod, info.claude.last ?? 0);
+  const used = agents.get(dir) ?? {};
+  const list = (["claude", "gemini", "codex"] as const)
+    .map((engine) => ({ engine, use: engine === "claude" ? { count: info.claude.count, last: info.claude.last ?? 0 } : used[engine] }))
+    .filter((x) => x.use && (x.use.count > 0 || x.use.last > 0))
+    .map(({ engine, use }) => ({ engine, conversations: use!.count, ...(use!.last ? { lastAt: new Date(use!.last).toISOString() } : {}) }));
+  const last = Math.max(lastMod, info.claude.last ?? 0, used.gemini?.last ?? 0, used.codex?.last ?? 0);
   const stack = detectStack(names, info.entries);
   return {
     name,
@@ -138,13 +201,14 @@ function describe(dir: string, info: DirInfo, name: string, group?: string): Omi
     ...(last ? { lastActivityAt: new Date(last).toISOString() } : {}),
     ...(info.claude.last ? { lastClaudeAt: new Date(info.claude.last).toISOString() } : {}),
     claudeConversations: info.claude.count,
+    ...(list.length ? { agents: list } : {}),
     ...(stack.length ? { stack } : {}),
     hasClaudeMd: names.has("CLAUDE.md"),
   };
 }
 
 /** Dossiers où Claude Code a déjà tourné : ~/.claude.json (projects) + cwd des transcripts de ~/.claude/projects. */
-function claudeHistoryDirs(): string[] {
+function agentHistoryDirs(): string[] {
   const dirs = new Set<string>();
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(os.homedir(), ".claude.json"), "utf8"));
@@ -166,6 +230,7 @@ function claudeHistoryDirs(): string[] {
       }
     }
   }
+  for (const d of agents.keys()) dirs.add(d);
   const tmp = IS_WIN ? [os.tmpdir(), "C:\\Windows\\Temp"] : [os.tmpdir(), "/tmp", "/private/tmp", "/private/var/folders", "/var/folders"];
   return [...dirs].filter((d) => !/[\\/]\.claude[\\/]worktrees[\\/]/.test(d) && !tmp.some((t) => isInside(t, d)));
 }
@@ -190,6 +255,7 @@ function firstCwd(file: string): string | undefined {
  * (git ou non ; groupes descendus d'un niveau). Ids uniques, triés par activité récente. Cache 30 s.
  */
 export function scanProjects(cfg: ScanConfig): { list: ProjectBase[]; exactOnly: string[] } {
+  agents = agentHistory(cfg.engines ?? []);
   const exactOnly = new Set<string>();
   const seen = new Set<string>();
   const found: Omit<ProjectBase, "id">[] = [];
@@ -209,13 +275,13 @@ export function scanProjects(cfg: ScanConfig): { list: ProjectBase[]; exactOnly:
   // Historique Claude Code (prioritaire sur le scan du Bureau pour les noms).
   const roots = cfg.projectRoots.map((r) => path.resolve(r));
   const missing: string[] = [];
-  for (const dir of claudeHistoryDirs()) {
+  for (const dir of agentHistoryDirs()) {
     const abs = path.resolve(dir);
     if (abs === os.homedir() || roots.some((r) => r.startsWith(abs + path.sep))) exactOnly.add(abs);
     const exists = fs.existsSync(abs);
     const info = exists ? inspect(abs) : undefined;
     // Disparu, ou vidé (contenu déplacé) sans conversation : traité comme un ancien chemin.
-    if (!info || (info.entries.length === 0 && info.claude.count === 0)) {
+    if (!info || (info.entries.length === 0 && info.claude.count === 0 && !agents.has(abs))) {
       missing.push(abs);
       continue;
     }
@@ -264,12 +330,9 @@ export function scanProjects(cfg: ScanConfig): { list: ProjectBase[]; exactOnly:
       if (n > 0) id = `${id}-${n + 1}`;
       return { id, ...e };
     })
-    // Dernière utilisation de Claude d'abord, puis activité des fichiers.
-    .sort(
-      (a, b) =>
-        (b.lastClaudeAt ?? "").localeCompare(a.lastClaudeAt ?? "") ||
-        (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? "") ||
-        a.name.localeCompare(b.name),
-    );
+    // Dernière utilisation d'un agent (Claude, Gemini, Codex) d'abord, puis activité des fichiers.
+    .sort((a, b) => lastUse(b).localeCompare(lastUse(a)) || (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? "") || a.name.localeCompare(b.name));
   return { list, exactOnly: [...exactOnly] };
 }
+
+const lastUse = (p: { agents?: { lastAt?: string }[] }) => (p.agents ?? []).reduce((m, a) => ((a.lastAt ?? "") > m ? a.lastAt! : m), "");

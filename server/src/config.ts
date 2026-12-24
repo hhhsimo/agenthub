@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { findBin } from "./platform.js";
-import type { PermissionMode } from "./types.js";
+import { ENGINE_IDS, type EngineId, type PermissionMode } from "./types.js";
 
 /** Racine de server/ (fonctionne depuis src/ avec tsx comme depuis dist/). */
 export const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -82,6 +82,11 @@ export type HubConfig = {
   tmuxPermissionWaitSec: number;
   /** Termes ajoutés au prompt de vocabulaire de whisper (noms propres, libs, jargon). */
   transcribeVocabulary: string[];
+  /**
+   * IA proposées, dans l'ordre de préférence (la première est celle du bouton de lancement rapide).
+   * Absent : Claude et Hermes, plus Gemini et Codex s'ils sont installés.
+   */
+  engines?: EngineId[];
   /** Réglages Hermes (lite, drop, autoWarm…), lus par hermes/engines.ts. */
   hermes?: Record<string, unknown>;
 };
@@ -105,6 +110,7 @@ export function loadConfig(): HubConfig {
     tmuxEnabled: raw.tmuxEnabled ?? true,
     tmuxPermissionWaitSec: Math.min(600, Math.max(0, Number(raw.tmuxPermissionWaitSec ?? 120))),
     transcribeVocabulary: Array.isArray(raw.transcribeVocabulary) ? raw.transcribeVocabulary.filter((x) => typeof x === "string") : [],
+    ...(Array.isArray(raw.engines) && raw.engines.some((e) => ENGINE_IDS.includes(e)) ? { engines: [...new Set(raw.engines.filter((e) => ENGINE_IDS.includes(e)))] } : {}),
     ...(raw.hermes && typeof raw.hermes === "object" ? { hermes: raw.hermes } : {}),
   };
 }

@@ -1,10 +1,11 @@
 // Installation guidée : npm run setup   (peut être relancée sans risque : garde le token et les réglages existants)
-// Options : --yes (tout par défaut) --projects <dossier> --port <n> --voice --no-service
+// Options : --yes (tout par défaut) --projects <dossier> --port <n> --agents claude,gemini,codex,hermes --voice --no-service
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { chooseAgents } from "./agents.mjs";
 import { build } from "./build.mjs";
 import { CONFIG_FILE, ENV_FILE, health, IS_MAC, IS_WIN, port, readEnv, run, setEnv, tailscaleUrl, which } from "./lib/env.mjs";
 import { ask, bold, confirm, fail, info, ok, showBanner, step, t, warn } from "./lib/ui.mjs";
@@ -29,12 +30,6 @@ async function main() {
   }
   ok(`Node.js ${process.version}`);
   if (!IS_MAC && !IS_WIN) warn(t("système non testé : macOS et Windows sont pris en charge", "untested system: macOS and Windows are supported"));
-  const claude = which("claude");
-  if (claude) ok(`Claude Code ${run(claude, ["--version"], { timeout: 15_000 }).out}`);
-  else {
-    warn(t("Claude Code n'est pas installé : la copie livrée avec le SDK sera utilisée. Recommandé :", "Claude Code is not installed: the copy bundled with the SDK will be used. Recommended:"));
-    info(IS_WIN ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash");
-  }
 
   /* ---------- 2. réglages ---------- */
   step(t("Réglages", "Settings"));
@@ -57,11 +52,15 @@ async function main() {
     ok(t(`projets : ${dir}`, `projects: ${dir}`));
   } else ok(t("server/config.json existant gardé", "existing server/config.json kept"));
 
-  /* ---------- 3. construction ---------- */
+  /* ---------- 3. assistants ---------- */
+  step(t("Quels assistants IA veux-tu utiliser ?", "Which AI assistants do you want to use?"));
+  await chooseAgents(value("--agents"));
+
+  /* ---------- 4. construction ---------- */
   step(t("Installation (1 à 2 minutes)", "Installing (1 to 2 minutes)"));
   await build();
 
-  /* ---------- 4. options ---------- */
+  /* ---------- 5. options ---------- */
   if (has("--voice") || (await confirm(t(`Installer la dictée vocale, sur cette machine (${IS_MAC ? "1,6 Go" : "600 Mo"}) ?`, `Install voice dictation, running on this computer (${IS_MAC ? "1.6 GB" : "600 MB"})?`), false))) {
     step(t("Dictée", "Dictation"));
     await installVoice().catch((e) => warn(`${e.message}\n    ${t("tu pourras réessayer avec `npm run voice`", "you can retry with `npm run voice`")}`));
@@ -75,7 +74,7 @@ async function main() {
     if (running) await https();
   }
 
-  /* ---------- 5. connexion ---------- */
+  /* ---------- 6. connexion ---------- */
   step(t("C'est prêt", "Ready"));
   if (!running) info(t("Pour démarrer : npm start", "To start: npm start"));
   await showLink();

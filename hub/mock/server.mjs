@@ -7,7 +7,7 @@ import { WebSocketServer } from "ws";
 
 const PORT = Number(process.env.PORT || 8788);
 const TOKEN = process.env.TOKEN || "dev";
-const CONTRACT_VERSION = process.env.MOCK_CONTRACT || "0.16";
+const CONTRACT_VERSION = process.env.MOCK_CONTRACT || "0.17";
 // v0.15 : système simulé. MOCK_PLATFORM=win32 → chemins et textes d'un PC Windows ; MOCK_TERMINAL=0 → sans terminal pilotable.
 const PLATFORM = process.env.MOCK_PLATFORM || "darwin";
 const V15 = Number(CONTRACT_VERSION.split(".")[1]) >= 15;
@@ -54,6 +54,8 @@ const HERMES_MODELS = [
   { id: "qwen/qwen3.8-27b", name: "Qwen3.8 27B", loaded: true, vision: false, contextLength: 131072, quantization: "4bit", arch: "qwen3_5", sizeBytes: 16e9 },
   { id: "google/gemma-4-12b", name: "Gemma 4 12B", loaded: false, vision: true, contextLength: 65536, quantization: "Q8_0", arch: "gemma4", sizeBytes: 13e9, reasoningOptions: ["off", "low", "high"], defaultReasoning: "low" },
 ];
+/** MOCK_ENGINES=codex,gemini : IA choisies à l'installation (toutes par défaut). */
+const ENGINES = process.env.MOCK_ENGINES?.split(",");
 const engines = () => [
   {
     id: "claude",
@@ -79,6 +81,33 @@ const engines = () => [
     defaultPermissionMode: "bypassPermissions",
     defaultModel: HERMES_MODELS[0].id,
     models: HERMES_MODELS,
+  },
+  // v0.17 : Gemini (Antigravity CLI), toujours dans un terminal
+  {
+    id: "gemini",
+    name: "Gemini · Antigravity",
+    available: process.env.MOCK_GEMINI !== "0",
+    ...(process.env.MOCK_GEMINI === "0" ? { reason: "Antigravity CLI (agy) n'est pas installé sur le Mac" } : {}),
+    version: "1.6.3",
+    runIn: ["terminal"],
+    permissionModes: ["auto", "acceptEdits", "default", "plan"],
+    defaultPermissionMode: "auto",
+    models: [
+      { id: "gemini-helium-high", name: "Gemini Helium (High)", loaded: true, vision: true },
+      { id: "gemini-helium-low", name: "Gemini Helium (Low)", loaded: true, vision: true },
+    ],
+  },
+  // v0.17 : Codex CLI, toujours dans un terminal
+  {
+    id: "codex",
+    name: "Codex · ChatGPT",
+    available: process.env.MOCK_CODEX !== "0",
+    ...(process.env.MOCK_CODEX === "0" ? { reason: "Pas connecté : tape « codex login » dans Terminal (ChatGPT Plus ou plus)" } : {}),
+    version: "0.180.0",
+    runIn: ["terminal"],
+    permissionModes: ["auto", "acceptEdits", "default"],
+    defaultPermissionMode: "auto",
+    models: [{ id: "gpt-6-sol", name: "GPT-6-Sol", loaded: true, vision: true, effortLevels: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" }],
   },
 ];
 const usage = {
@@ -152,6 +181,8 @@ const projects = ["agenthub", "api-server", "mobile-app", "scraper", "landing-v2
   exists: true,
   gitBranch: "main",
   activeSessions: 0,
+  // v0.17 : agents déjà utilisés dans ce dossier
+  ...(id === "docs-site" ? { agents: [{ engine: "claude", conversations: 2 }, { engine: "codex", conversations: 1 }] } : {}),
 }));
 // un Bureau bien rempli : dossiers sans git, vieux projets, un dossier « groupe » (champs v0.6, optionnels)
 const daysAgo = (d) => new Date(Date.now() - d * 86400000).toISOString();
@@ -263,6 +294,8 @@ function newSession(project, prompt, opts = {}) {
     permissionMode: opts.permissionMode || (opts.engine === "hermes" ? "bypassPermissions" : "default"),
     model: opts.model || (opts.engine === "hermes" ? HERMES_MODELS[0].id : "claude-opus-5-5"),
     ...(opts.effort && opts.engine !== "hermes" ? { effort: opts.effort } : {}),
+    ...(opts.engine === "codex" ? { engine: "codex", codexSessionId: randomUUID(), model: opts.model || "gpt-6-sol" } : {}),
+    ...(opts.engine === "gemini" ? { engine: "gemini", geminiConversationId: randomUUID(), model: opts.model || "gemini-helium-high" } : {}),
     ...(opts.engine === "hermes" ? { engine: "hermes", hermesSessionId: `hs_${randomUUID().slice(0, 8)}`, context: { usedTokens: 14000, sizeTokens: 131072 } } : {}),
     createdAt: now(),
     updatedAt: now(),
@@ -577,7 +610,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" && path === "/api/projects") return send(res, 200, { projects });
 
-    if (V9 && req.method === "GET" && path === "/api/engines") return send(res, 200, { engines: engines() });
+    if (V9 && req.method === "GET" && path === "/api/engines") return send(res, 200, { engines: engines().filter((e) => !ENGINES || ENGINES.includes(e.id)).sort((a, b) => (ENGINES ? ENGINES.indexOf(a.id) - ENGINES.indexOf(b.id) : 0)) });
     if (V11 && path.startsWith("/api/lmstudio/models")) {
       if (req.method === "GET" && path === "/api/lmstudio/models") return send(res, 200, localModels());
       const body = (await readJson(req)) || {};
@@ -702,6 +735,7 @@ const server = http.createServer(async (req, res) => {
         if (body.model && !HERMES_MODELS.some((m) => m.id === body.model)) return fail(res, 400, "bad_request", "Modèle LM Studio inconnu");
         if (body.permissionMode === "plan") return fail(res, 400, "bad_request", "Pas de mode plan pour Hermes");
       }
+      if (["gemini", "codex"].includes(body.engine) && body.runIn !== "terminal") return fail(res, 501, "not_supported", "Gemini et Codex tournent seulement dans un terminal");
       // v0.5 : resumeFrom rend le prompt optionnel
       let from = null;
       if (body.resumeFrom !== undefined) {
@@ -867,6 +901,18 @@ const server = http.createServer(async (req, res) => {
       }
       p.resolve(body);
       return send(res, 200, { ok: true, request: p.request, decision: body.decision });
+    }
+
+    // v0.17 : « Continuer avec… »
+    if (Number(CONTRACT_VERSION.split(".")[1]) >= 17 && (mm = m(/^\/api\/sessions\/([^/]+)\/handoff$/)) && req.method === "POST") {
+      const s = sessions.get(mm[1]);
+      if (!s) return fail(res, 404, "not_found", "Session inconnue");
+      const body = await readJson(req);
+      if (!["claude", "gemini", "codex"].includes(body?.engine) || body.engine === (s.engine ?? "claude")) return fail(res, 400, "bad_request", "engine invalide");
+      if (s.status === "running" || s.status === "waiting_permission") return fail(res, 409, "conflict", "L'agent travaille encore");
+      const project = projects.find((p) => p.id === s.projectId);
+      const next = newSession(project, `Tu reprends un travail (mock). ${body.prompt ?? ""}`.trim(), { engine: body.engine, source: "tmux", launchedByHub: true, target: `hub-${project.id}-${randomUUID().slice(0, 4)}:0.0`, title: `Suite · ${s.title}`, permissionMode: "auto" });
+      return send(res, 201, { session: publicSession(next) });
     }
 
     if ((mm = m(/^\/api\/sessions\/([^/]+)\/interrupt$/)) && req.method === "POST") {
