@@ -190,18 +190,8 @@ export abstract class ScreenSession<D extends CliDialog = CliDialog> extends Tmu
     if (seen.status === "waiting_permission") throw new ApiError(409, "conflict", tr`Une demande de permission est ouverte : réponds-y d'abord`);
     const queued = seen.status === "running";
     await this.clearInput();
-    await paste(this.paneId, t);
-    await sleep(200);
-    this.settleUntil = Date.now() + 1200;
-    await sendKeys(this.paneId, "Enter");
-    // Juste après un collage, l'Entrée peut être prise pour un retour à la ligne (Codex sous Windows) : le texte reste
-    // dans la zone de saisie. On ne la renvoie que si c'est bien notre texte qui s'y trouve encore.
-    for (let i = 0; i < 3; i++) {
-      await sleep(400);
-      if (!(await this.stillTyped(t))) break;
-      this.settleUntil = Date.now() + 1200;
-      await sendKeys(this.paneId, "Enter");
-    }
+    await sleep(100);
+    await this.submit(t);
     this.idleSeen = 0;
     if (!t.startsWith("/") || this.slashStartsTurn(t)) this.setStatus("running");
     return { queued };
@@ -258,11 +248,34 @@ export abstract class ScreenSession<D extends CliDialog = CliDialog> extends Tmu
     this.setDone("closed");
   }
 
-  private async stillTyped(text: string): Promise<boolean> {
+  /**
+   * Colle puis valide, en suivant la zone de saisie : une Entrée trop proche du collage peut être prise pour un retour
+   * à la ligne (Codex sous Windows), et une machine lente affiche le texte avec retard. On attend donc de voir le texte
+   * arriver, puis on vérifie qu'il est parti ; sinon Entrée est renvoyée.
+   */
+  private async submit(text: string): Promise<void> {
+    const empty = await this.typed();
+    await paste(this.paneId, text);
+    let before = empty;
+    for (let i = 0; i < 20 && before === empty; i++) {
+      await sleep(150);
+      before = await this.typed();
+    }
+    await sleep(200);
+    for (let i = 0; i < 6; i++) {
+      this.settleUntil = Date.now() + 1200;
+      await sendKeys(this.paneId, "Enter");
+      await sleep(400);
+      // parti : la saisie a changé, ou une boîte de dialogue l'a remplacée
+      if (before === empty || (await this.typed()) !== before) return;
+    }
+  }
+
+  /** Première ligne de la zone de saisie (texte tapé, ou texte d'invite quand elle est vide). */
+  private async typed(): Promise<string | undefined> {
     const lines = (await capturePane(this.paneId, 0)).replace(/\s+$/, "").split("\n");
     const box = this.findInputBox(lines);
-    const start = text.split("\n")[0].trim().slice(0, 40);
-    return !!box && !!start && lines[box.start].slice(1).trim().startsWith(start);
+    return box && lines[box.start].trimEnd();
   }
 
   /** Vide la zone de saisie, ligne par ligne. Jamais Ctrl-C : deux fois de suite, il quitte l'outil. */
