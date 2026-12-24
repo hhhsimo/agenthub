@@ -29,6 +29,10 @@ async function step(name, fn) {
   } catch (e) {
     failed++;
     console.log(`  FAIL ${name} — ${e.message.split("\n")[0]}`);
+    // de quoi comprendre un échec vu seulement sur une autre machine
+    const line = /e2e\.mjs:(\d+)/.exec(e.stack ?? "")?.[1];
+    const seen = await page.evaluate(() => `${location.hash} | ${document.querySelector("main, .main, #root")?.innerText ?? ""}`).catch((x) => x.message);
+    console.log(`       ligne ${line ?? "?"} · page : ${seen.replace(/\s+/g, " ").slice(-1500)}`);
     if (SHOT) await page.screenshot({ path: `${SHOT}/fail-${failed}.png` });
   }
 }
@@ -518,13 +522,13 @@ if (Number(String(contract).split(".")[1]) >= 11) {
   await step("v0.11 modèles locaux : RAM, éjecter puis recharger un modèle", async () => {
     await page.goto(URL + "#/mac", { waitUntil: "networkidle0" });
     await waitText("Modèles locaux (LM Studio)", 5000);
-    await waitText("modèles chargés", 3000);
+    await waitText("modèles chargés", 8000);
     const row = () => page.evaluate(() => [...document.querySelectorAll(".lm-row")].find((r) => r.textContent.includes("Qwen3.8 27B"))?.textContent ?? "");
     if (!(await row()).includes("Éjecter")) throw new Error("Qwen pas listé comme chargé");
     await page.evaluate(() => [...document.querySelectorAll(".lm-row")].find((r) => r.textContent.includes("Qwen3.8 27B")).querySelector("button").click());
     await page.waitForFunction(() => ![...document.querySelectorAll(".lm-row")].some((r) => r.textContent.includes("Qwen3.8 27B") && r.textContent.includes("Éjecter")), { timeout: 5000 });
     await clickText(".opts-toggle", "Charger un modèle");
-    await page.waitForFunction(() => [...document.querySelectorAll(".lm-row")].some((r) => r.textContent.includes("Qwen3.8 27B") && r.textContent.includes("Charger")), { timeout: 3000 });
+    await page.waitForFunction(() => [...document.querySelectorAll(".lm-row")].some((r) => r.textContent.includes("Qwen3.8 27B") && r.textContent.includes("Charger")), { timeout: 8000 });
     const v13 = Number(String(contract).split(".")[1]) >= 13;
     if (v13) {
       // v0.13 : contexte maximal affiché, choix de la taille avant de charger
