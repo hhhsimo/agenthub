@@ -55,6 +55,8 @@ Les demandes arrivent dans l'app avec Accepter et Refuser. La première fois dan
 
 En mode auto, les serveurs MCP que tu as ajoutés à `agy` s'utilisent sans demande.
 
+**Codex sous Windows.** La première fois, Codex demande quelle protection (« sandbox ») installer. Celle qu'il recommande demande un accord administrateur sur le PC : lances-y `codex` une fois et choisis. Depuis l'app, la question se voit dans l'onglet Terminal.
+
 **Dans ton propre terminal (macOS, avec tmux).** Ajoute cette ligne à `~/.zshrc`. `claude`, `agy` et `codex` s'ouvrent alors dans tmux, et les sessions que tu lances toi-même se pilotent aussi depuis l'app :
 
 ```bash

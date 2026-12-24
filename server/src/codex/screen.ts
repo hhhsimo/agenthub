@@ -4,7 +4,8 @@ import type { CliDialog, CliScreen, InputBox } from "../cli/screenSession.js";
  * État de Codex CLI lu sur l'écran (relevé sur la 0.180.0) :
  * - zone de saisie : ligne « › » sous un trait ───, refermée par un second trait, puis la barre d'état ;
  *   « • Working (2s • esc to interrupt) » au-dessus → running, sinon waiting_input ;
- * - pas de zone de saisie, « › 1. … » et « enter to confirm » / « enter continue » → boîte de dialogue.
+ * - pas de zone de saisie, « › 1. … » et « enter to confirm » / « enter continue » / « enter select » → boîte de dialogue
+ *   (sous Windows, Codex demande aussi quelle protection installer : à choisir dans l'onglet Terminal).
  */
 export type CodexDialog = CliDialog & { trust?: boolean; always?: boolean };
 
@@ -25,7 +26,7 @@ export function readCodexScreen(screen: string): CliScreen<CodexDialog> | undefi
     return { status: working ? "running" : "waiting_input" };
   }
   const tail = lines.slice(-40);
-  if (!tail.slice(-3).some((l) => /enter to confirm|enter continue|esc to cancel/i.test(l))) return undefined;
+  if (!tail.slice(-3).some((l) => /enter (to confirm|continue|select)|esc to cancel/i.test(l))) return undefined;
   const first = tail.findLastIndex((l) => /^\s*›\s*1\.\s/.test(l));
   if (first < 0) return { status: "waiting_permission" };
   const trust = tail.findLastIndex((l) => /^\s*Trust this folder\?/.test(l));

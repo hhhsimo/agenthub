@@ -55,6 +55,8 @@ Requests appear in the app with Accept and Deny. The first time in a folder, bot
 
 In auto mode, the MCP servers you added to `agy` run without asking.
 
+**Codex on Windows.** The first time, Codex asks which sandbox to set up. The recommended one needs administrator approval on the PC, so run `codex` there once and choose. From the app, the question shows in the Terminal tab.
+
 **In your own terminal (macOS, with tmux).** Add this line to `~/.zshrc`. `claude`, `agy` and `codex` then open in tmux, so the sessions you start yourself can be driven from the app too:
 
 ```bash

@@ -57,6 +57,15 @@ step("lancer Codex : faire confiance au dossier, puis première réponse", async
   assert.equal(r.toolName, "Folder");
   await answer(r, { decision: "allow" });
   await h.until("réponse", async () => { const x = await h.texts(id); return x.includes("user/text: bonjour été") && x.includes("assistant/text: mock: bonjour été"); });
+  // Windows : Codex demande quelle protection (« sandbox ») utiliser. Pas de carte dans l'app, on répond par les touches.
+  if (IS_WIN) {
+    const s = await h.until("écran suivant", async () => { const x = await h.session(id); return x.status !== "running" && x; });
+    if (s.status === "waiting_permission") {
+      assert.equal(s.pendingRequests.length, 0);
+      assert.match(await h.screen(id), /sandbox/i);
+      await h.call("POST", `/api/sessions/${id}/keys`, { keys: ["Down", "Enter"] });
+    }
+  }
   await idle();
 });
 
@@ -113,7 +122,7 @@ step("fermer, reprendre, puis passer le travail à Claude", async () => {
   await idle();
   const old = id;
   id = (await h.call("POST", `/api/sessions/${id}/handoff`, { engine: "claude", openWindow: false })).session.id;
-  assert.match((await h.session(id)).title, /^Suite · /);
+  assert.match((await h.session(id)).title, /^(Suite|Next) · /);
   const file = await h.until("consigne reçue", async () => (await h.texts(id)).find((t) => t.startsWith("user/text"))?.match(/\S.*?[^\s:]\S*handoffs\S+\.md/)?.[0]);
   const md = fs.readFileSync(path.join(h.root, "hub-home", "handoffs", path.basename(file.replaceAll("\\", "/"))), "utf8");
   assert.match(md, /Codex/);
