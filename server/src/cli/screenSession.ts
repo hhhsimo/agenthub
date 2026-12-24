@@ -194,6 +194,14 @@ export abstract class ScreenSession<D extends CliDialog = CliDialog> extends Tmu
     await sleep(200);
     this.settleUntil = Date.now() + 1200;
     await sendKeys(this.paneId, "Enter");
+    // Juste après un collage, l'Entrée peut être prise pour un retour à la ligne (Codex sous Windows) : le texte reste
+    // dans la zone de saisie. On ne la renvoie que si c'est bien notre texte qui s'y trouve encore.
+    for (let i = 0; i < 3; i++) {
+      await sleep(400);
+      if (!(await this.stillTyped(t))) break;
+      this.settleUntil = Date.now() + 1200;
+      await sendKeys(this.paneId, "Enter");
+    }
     this.idleSeen = 0;
     if (!t.startsWith("/") || this.slashStartsTurn(t)) this.setStatus("running");
     return { queued };
@@ -248,6 +256,13 @@ export abstract class ScreenSession<D extends CliDialog = CliDialog> extends Tmu
     // Session dédiée seulement ; dans un tmux ouvert à la main, le pane reste à l'utilisateur.
     if (name.startsWith(HUB_TMUX_PREFIX) || name.startsWith(this.wrapperPrefix)) await killTmuxSession(name);
     this.setDone("closed");
+  }
+
+  private async stillTyped(text: string): Promise<boolean> {
+    const lines = (await capturePane(this.paneId, 0)).replace(/\s+$/, "").split("\n");
+    const box = this.findInputBox(lines);
+    const start = text.split("\n")[0].trim().slice(0, 40);
+    return !!box && !!start && lines[box.start].slice(1).trim().startsWith(start);
   }
 
   /** Vide la zone de saisie, ligne par ligne. Jamais Ctrl-C : deux fois de suite, il quitte l'outil. */
