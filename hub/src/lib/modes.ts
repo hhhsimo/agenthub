@@ -1,4 +1,4 @@
-import { contractAtLeast, type EffortLevel, type Engine, type PermissionMode, type Session } from "../api/types";
+import { contractAtLeast, type EffortLevel, type Engine, type EngineId, type PermissionMode, type Session } from "../api/types";
 import { tr } from "./i18n";
 
 export type ModeOption = { value: PermissionMode; label: string; hint: string };
@@ -17,6 +17,28 @@ const HERMES: Partial<Record<PermissionMode, ModeOption>> = {
   acceptEdits: { value: "acceptEdits", label: tr`Modifs auto`, hint: tr`fichiers du projet sans demander` },
   default: { value: "default", label: tr`Tout valider`, hint: tr`demande avant chaque modification` },
 };
+
+// v0.17 : agents en ligne de commande dans un terminal (Gemini, Codex) — mêmes noms de modes, comportement de chacun.
+export type CliEngineId = "gemini" | "codex";
+export const CLI_NAME: Record<CliEngineId, string> = { gemini: "Gemini", codex: "Codex" };
+export const CLI_COMPANY: Record<CliEngineId, string> = { gemini: "Google", codex: "OpenAI" };
+export const isCli = (e: Session["engine"] | EngineId): e is CliEngineId => e === "gemini" || e === "codex";
+export const agentName = (e: EngineId) => (isCli(e) ? CLI_NAME[e] : e === "hermes" ? "Hermes" : "Claude");
+
+export function cliModeOptions(engine: Engine): ModeOption[] {
+  const all: Partial<Record<PermissionMode, ModeOption>> = {
+    auto: { value: "auto", label: "Auto", hint: tr`${agentName(engine.id)} décide, ne demande que si c'est risqué` },
+    acceptEdits: EDITS,
+    default: ALL,
+    plan: PLAN,
+  };
+  return engine.permissionModes.map((m) => all[m]).filter((x): x is ModeOption => !!x);
+}
+
+/** « Gemini · helium-high », « Codex · gpt-6-sol » (le préfixe du modèle Gemini est retiré). */
+export function cliLabel(engine: CliEngineId, model?: string | null): string {
+  return model ? `${CLI_NAME[engine]} · ${shortModel(model).replace(/^gemini-/, "")}` : CLI_NAME[engine];
+}
 
 /** Mode « auto » : contrat v0.5 et plus. */
 export const hasAuto = (contractVersion: string | undefined) => contractAtLeast(contractVersion, 5);

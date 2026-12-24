@@ -29,6 +29,10 @@ async function step(name, fn) {
   } catch (e) {
     failed++;
     console.log(`  FAIL ${name} — ${e.message.split("\n")[0]}`);
+    // de quoi comprendre un échec vu seulement sur une autre machine
+    const line = /e2e\.mjs:(\d+)/.exec(e.stack ?? "")?.[1];
+    const seen = await page.evaluate(() => `${location.hash} | ${document.querySelector("main, .main, #root")?.innerText ?? ""}`).catch((x) => x.message);
+    console.log(`       ligne ${line ?? "?"} · page : ${seen.replace(/\s+/g, " ").slice(-1500)}`);
     if (SHOT) await page.screenshot({ path: `${SHOT}/fail-${failed}.png` });
   }
 }
@@ -408,6 +412,52 @@ if (Number(String(contract).split(".")[1]) >= 9) {
     if (s.permissionMode !== "bypassPermissions") throw new Error(`mode ${s.permissionMode}`);
   });
 
+  await step("v0.17 Gemini : lancer dans un terminal, badge, pas de réglage Claude", async () => {
+    await clickText(".tab", "Projets");
+    await clickText(".project", "docs-site");
+    await clickText(".segmented button", "Gemini · Antigravity");
+    await page.waitForSelector("#cli-model", { timeout: 3000 });
+    if (await page.$("#claude-model")) throw new Error("modèles Claude proposés pour Gemini");
+    if (await page.evaluate(() => document.body.innerText.includes("Dans un terminal"))) throw new Error("choix du lieu proposé pour Gemini");
+    await page.select("#cli-model", "gemini-helium-low");
+    await page.type("#new-prompt", "Relis le README");
+    await clickText(".page-actions button", "Lancer l'agent");
+    await page.waitForFunction(() => document.querySelector(".conv-meta")?.textContent.includes("Gemini · helium-low"), { timeout: 8000 });
+    const s = await page.evaluate(() => Object.values(window.__hub.get().sessions).find((x) => x.engine === "gemini"));
+    if (s.source !== "tmux" || s.permissionMode !== "auto") throw new Error(`${s.source} ${s.permissionMode}`);
+  });
+
+  await step("v0.17 Codex : modèle, effort, badge ; projet déjà utilisé avec Codex", async () => {
+    await clickText(".tab", "Projets");
+    await page.waitForFunction(() => /Codex/.test([...document.querySelectorAll(".project")].find((x) => x.textContent.includes("docs-site"))?.textContent ?? ""), { timeout: 4000 });
+    await clickText(".project", "docs-site");
+    await clickText(".segmented button", "Codex · ChatGPT");
+    await page.waitForSelector("#cli-model", { timeout: 3000 });
+    await page.select("#cli-model", "gpt-6-sol");
+    await clickText('[aria-label="Effort"] button', "Élevé");
+    await page.type("#new-prompt", "Relis les tests");
+    await clickText(".page-actions button", "Lancer l'agent");
+    await page.waitForFunction(() => document.querySelector(".conv-meta")?.textContent.includes("Codex · gpt-6-sol"), { timeout: 8000 });
+    const s = await page.evaluate(() => Object.values(window.__hub.get().sessions).find((x) => x.engine === "codex"));
+    if (s.source !== "tmux" || s.effort !== "high") throw new Error(`${s.source} ${s.effort}`);
+  });
+
+  if (Number(String(contract).split(".")[1]) >= 17)
+    await step("v0.17 menu « … » : Continuer avec Claude, Gemini, Codex", async () => {
+      const current = () => page.evaluate(() => window.__hub.get().sessions[location.hash.split("/").pop()]);
+      const idle = () => page.waitForFunction(() => window.__hub.get().sessions[location.hash.split("/").pop()]?.status === "waiting_input", { timeout: 30000 });
+      for (const [label, engine] of [["Continuer avec Claude", "claude"], ["Continuer avec Gemini", "gemini"], ["Continuer avec Codex", "codex"]]) {
+        await idle();
+        const before = await current();
+        await page.click('[aria-label="Plus d\'actions"]');
+        if (await page.evaluate((e) => document.querySelector(".menu").innerText.includes(`Continuer avec ${e}…`), { claude: "Claude", gemini: "Gemini", codex: "Codex" }[before.engine ?? "claude"])) throw new Error("propose l'IA déjà utilisée");
+        await clickText(".menu-item", label);
+        await page.waitForFunction((id) => location.hash.split("/").pop() !== id, { timeout: 8000 }, before.id);
+        const s = await current();
+        if ((s.engine ?? "claude") !== engine || !s.title.startsWith("Suite · ")) throw new Error(`${s.engine} ${s.title}`);
+      }
+    });
+
   await step("v0.9 images de l'agent : vignettes, visionneuse, image suivante", async () => {
     await page.evaluate(() => {
       navigator.canShare = () => true;
@@ -472,13 +522,13 @@ if (Number(String(contract).split(".")[1]) >= 11) {
   await step("v0.11 modèles locaux : RAM, éjecter puis recharger un modèle", async () => {
     await page.goto(URL + "#/mac", { waitUntil: "networkidle0" });
     await waitText("Modèles locaux (LM Studio)", 5000);
-    await waitText("modèles chargés", 3000);
+    await waitText("modèles chargés", 8000);
     const row = () => page.evaluate(() => [...document.querySelectorAll(".lm-row")].find((r) => r.textContent.includes("Qwen3.8 27B"))?.textContent ?? "");
     if (!(await row()).includes("Éjecter")) throw new Error("Qwen pas listé comme chargé");
     await page.evaluate(() => [...document.querySelectorAll(".lm-row")].find((r) => r.textContent.includes("Qwen3.8 27B")).querySelector("button").click());
     await page.waitForFunction(() => ![...document.querySelectorAll(".lm-row")].some((r) => r.textContent.includes("Qwen3.8 27B") && r.textContent.includes("Éjecter")), { timeout: 5000 });
     await clickText(".opts-toggle", "Charger un modèle");
-    await page.waitForFunction(() => [...document.querySelectorAll(".lm-row")].some((r) => r.textContent.includes("Qwen3.8 27B") && r.textContent.includes("Charger")), { timeout: 3000 });
+    await page.waitForFunction(() => [...document.querySelectorAll(".lm-row")].some((r) => r.textContent.includes("Qwen3.8 27B") && r.textContent.includes("Charger")), { timeout: 8000 });
     const v13 = Number(String(contract).split(".")[1]) >= 13;
     if (v13) {
       // v0.13 : contexte maximal affiché, choix de la taille avant de charger

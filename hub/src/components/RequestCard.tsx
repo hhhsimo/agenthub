@@ -67,7 +67,7 @@ function PermissionCard({ r }: { r: PendingRequest }) {
         </button>
         {r.canRemember && (
           <button type="button" className="btn btn-outline btn-lg" disabled={busy} onClick={() => go({ decision: "allow", remember: true })}>
-            {tr`Toujours (cette session)`}
+            {r.toolName === "Chrome" ? tr`Toujours ce site` : tr`Toujours (cette session)`}
           </button>
         )}
         <button type="button" className="btn btn-accent btn-lg" disabled={busy} onClick={() => go({ decision: "allow" })}>

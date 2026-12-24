@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { contractAtLeast, type EffortLevel, type PermissionMode, type Session } from "../api/types";
-import { closeSession, resumeSession, showOnMac, updateSession as patchSession } from "../hub";
+import { closeSession, resumeSession, showOnMac, updateSession as patchSession, continueWith } from "../hub";
 import { useHub } from "../store";
 import { Icon } from "./Icon";
 import { openOnMac } from "../lib/system";
-import { defaultMode, EFFORT_LABEL, modeLabel, reasoningLabel, sessionModeOptions, shortModel } from "../lib/modes";
+import { defaultMode, EFFORT_LABEL, modeLabel, reasoningLabel, sessionModeOptions, shortModel, agentName, CLI_COMPANY, CLI_NAME, cliLabel, isCli } from "../lib/modes";
 import { usd } from "../lib/format";
 import { navigate } from "../router";
 import { canCloseSession } from "../lib/sessions";
@@ -34,7 +34,8 @@ export function SessionMenu({ session }: { session: Session }) {
   const hermes = session.engine === "hermes";
   const tuneEngine = engines?.find((e) => e.id === (hermes ? "hermes" : "claude"));
   const tuneModels = tuneEngine?.models ?? [];
-  const canTune = contractAtLeast(server?.contractVersion, 9) && session.source !== "terminal" && !done && tuneModels.length > 0;
+  // Gemini, Codex : modèle choisi au lancement (ou /model dans le terminal)
+  const canTune = !isCli(session.engine) && contractAtLeast(server?.contractVersion, 9) && session.source !== "terminal" && !done && tuneModels.length > 0;
   // la session porte l'id complet (« claude-opus-5-5 ») ou l'alias choisi : retrouver l'entrée correspondante
   const currentModel = tuneModels.find((m) => m.id === session.model || m.resolvedModel === session.model);
   const currentModelId = currentModel?.id ?? session.model ?? "";
@@ -75,7 +76,21 @@ export function SessionMenu({ session }: { session: Session }) {
     if (s) navigate(`/s/${s.id}`, true);
   };
 
-  const hasItems = canPatch || canOpen || canClose || canShow || canResume || canTune;
+  // v0.17 : « Continuer avec… » — les autres IA disponibles ; pas pendant un tour (deux agents sur les mêmes fichiers)
+  const others = contractAtLeast(server?.contractVersion, 17)
+    ? (["gemini", "codex", "claude"] as const).filter((id) => id !== (session.engine ?? "claude") && engines?.some((e) => e.id === id && e.available))
+    : [];
+  const working = session.status === "running" || session.status === "waiting_permission";
+  const handOver = async (engine: "claude" | "gemini" | "codex") => {
+    setOpen(false);
+    const [name, company] = isCli(engine) ? [CLI_NAME[engine], CLI_COMPANY[engine]] : ["Claude", "Anthropic"];
+    const instruction = prompt(tr`Continuer avec ${name} : un résumé de cette conversation est envoyé à ${company}, et ${name} pourra lire le projet. Consigne (facultatif) :`, "");
+    if (instruction === null) return;
+    const s = await continueWith(session, engine, instruction.trim());
+    if (s) navigate(`/s/${s.id}`, true);
+  };
+
+  const hasItems = others.length > 0 || canPatch || canOpen || canClose || canShow || canResume || canTune;
   if (!hasItems) return null;
 
   return (
@@ -90,10 +105,10 @@ export function SessionMenu({ session }: { session: Session }) {
             <span className="menu-info-path">{shortPath(session.projectPath)}</span>
             <span>
               {[
-                session.engine === "hermes" ? `Hermes · ${shortModel(session.model)}` : session.model ? shortModel(session.model) : null,
+                session.engine === "hermes" ? `Hermes · ${shortModel(session.model)}` : isCli(session.engine) ? cliLabel(session.engine, session.model) : session.model ? shortModel(session.model) : null,
                 session.engine !== "hermes" && session.effort ? `effort ${EFFORT_LABEL[session.effort].toLowerCase()}` : null,
                 isSdk ? modeLabel(session.permissionMode, session.engine) : null,
-                session.stats.turns ? tr`${session.stats.turns} tour${session.stats.turns > 1 ? "s" : ""}${session.engine === "hermes" ? "" : ` · ${usd(session.stats.costUsd)}`}` : null,
+                session.stats.turns ? tr`${session.stats.turns} tour${session.stats.turns > 1 ? "s" : ""}${session.engine === "hermes" || isCli(session.engine) ? "" : ` · ${usd(session.stats.costUsd)}`}` : null,
                 session.context?.sizeTokens ? tr`contexte ${Math.round((100 * session.context.usedTokens) / session.context.sizeTokens)} %` : null,
               ]
                 .filter(Boolean)
@@ -192,6 +207,17 @@ export function SessionMenu({ session }: { session: Session }) {
               <span className="menu-text">{tr`Voir sur le ${hostName()}`}</span>
             </button>
           )}
+          {others.map((id) => (
+            <button key={id} type="button" role="menuitem" className="menu-item" disabled={working} onClick={() => void handOver(id)}>
+              <span className="menu-check">
+                <Icon name="agent" size={16} />
+              </span>
+              <span className="menu-text">
+                <span>{tr`Continuer avec ${agentName(id)}…`}</span>
+                <small>{working ? tr`possible à la fin du tour` : tr`nouvelle session, avec un résumé du travail`}</small>
+              </span>
+            </button>
+          ))}
           {canResume && (
             <button type="button" role="menuitem" className="menu-item" onClick={resume}>
               <span className="menu-check">

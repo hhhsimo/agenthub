@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { env, loadConfig, SERVER_ROOT } from "../config.js";
 import { monitorRunning } from "../tmux/monitor.js";
 import { findBin, HOST, IS_WIN } from "../platform.js";
-import type { EffortLevel, PermissionMode } from "../types.js";
+import type { EffortLevel, PermissionMode, EngineId } from "../types.js";
 import { tr } from "../i18n.js";
 
 /** §7 quinquies (v0.9) — moteurs disponibles : Claude Code (principal) et Hermes Agent sur LM Studio. */
@@ -35,7 +35,7 @@ export type EngineModel = {
 };
 
 export type Engine = {
-  id: "claude" | "hermes";
+  id: EngineId;
   name: string;
   available: boolean;
   reason?: string;
@@ -251,7 +251,10 @@ function claudeDefaultEffort(): EffortLevel | undefined {
 }
 
 export async function listEngines(): Promise<Engine[]> {
-  const raw = await claudeModels();
+  // v0.17 : seulement les IA choisies (config.json `engines`), dans l'ordre de préférence
+  const { enabledEngines } = await import("../cli/enabled.js");
+  const chosen = enabledEngines();
+  const raw = chosen.includes("claude") ? await claudeModels() : undefined;
   const models = raw && withUserDefault(raw.map((m) => ({ ...m })));
   const defEffort = claudeDefaultEffort();
   if (models && defEffort) for (const m of models) if (m.effortLevels?.includes(defEffort)) m.defaultEffort = defEffort;
@@ -265,7 +268,9 @@ export async function listEngines(): Promise<Engine[]> {
     permissionModes: ["auto", "acceptEdits", "default", "plan", "bypassPermissions"],
     defaultPermissionMode: loadConfig().defaultPermissionMode,
   };
-  return [claude, await hermesEngine()];
+  const { geminiEngine } = await import("../gemini/engine.js");
+  const { codexEngine } = await import("../codex/engine.js");
+  return Promise.all(chosen.map((id) => (id === "claude" ? claude : id === "hermes" ? hermesEngine() : id === "gemini" ? geminiEngine() : codexEngine())));
 }
 
 /* ---------- préchauffage du cache de prompt de LM Studio ---------- */

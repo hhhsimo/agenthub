@@ -1,3 +1,4 @@
+import { CLI_NAME, isCli } from "../lib/modes";
 import { useEffect, useMemo, useState } from "react";
 import { useHub } from "../store";
 import { activityOf, ATTENTION_ORDER, needsYou } from "../lib/activity";
@@ -94,7 +95,7 @@ export function Sidebar({ selectedId }: { selectedId?: string }) {
               <span className="agent-row-project">
                 {projectName(s.projectId)}
                 {s.source === "tmux" ? " · terminal" : s.source === "terminal" ? " · Terminal" : ""}
-                {s.engine === "hermes" ? " · Hermes" : ""}
+                {s.engine === "hermes" ? " · Hermes" : isCli(s.engine) ? ` · ${CLI_NAME[s.engine]}` : ""}
               </span>
             </span>
           </span>

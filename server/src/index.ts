@@ -31,6 +31,8 @@ import { TmuxSession } from "./tmux/tmuxSession.js";
 import { startTerminalWatcher } from "./tmux/terminals.js";
 import { writeHooksSettingsFile } from "./tmux/launch.js";
 import type { DecisionBody } from "./sessions/sdkSession.js";
+import { startCliMonitor } from "./cli/monitor.js";
+import { handoff, type HandoffBody } from "./handoff.js";
 import { startKeepAwake } from "./keepAwake.js";
 import { SCREEN_SUPPORTED } from "./screen.js";
 import { transcribeInstalled } from "./transcribe.js";
@@ -215,6 +217,12 @@ app.post("/api/sessions/:id/permissions/:requestId", async (req) => {
   return { ok: true, request, decision: body.decision };
 });
 
+/** v0.17 — continuer ce travail avec une autre IA. */
+app.post("/api/sessions/:id/handoff", async (req, reply) => {
+  const { id } = req.params as { id: string };
+  return reply.code(201).send({ session: await handoff(id, (req.body ?? {}) as HandoffBody) });
+});
+
 app.post("/api/sessions/:id/interrupt", async (req, reply) => {
   const { id } = req.params as { id: string };
   await requireDriver(id).interrupt();
@@ -395,6 +403,7 @@ initSessions();
 await listProjectBasesFresh(); // premier scan des projets (au plus 3 s : une autorisation macOS peut être en attente)
 await app.listen({ port: env.port, host: env.host });
 await startTmuxMonitor({ info: (m) => app.log.info(m), warn: (m) => app.log.warn(m) });
+await startCliMonitor({ info: (m) => app.log.info(m), warn: (m) => app.log.warn(m) });
 writeHooksSettingsFile();
 startTerminalWatcher({ info: (m) => app.log.info(m), warn: (m) => app.log.warn(m) });
 startLocalProxy();

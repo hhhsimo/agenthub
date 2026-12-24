@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ENV_FILE, health, IS_MAC, IS_WIN, port, readEnv, run, SERVER, tailscaleUrl, which } from "./lib/env.mjs";
+import { AGENTS, enabledAgents } from "./agents.mjs";
+import { ENV_FILE, health, IS_MAC, IS_WIN, port, run, SERVER, tailscaleUrl, which } from "./lib/env.mjs";
 import { service } from "./service.mjs";
 import { fail, info, ok, showBanner, t, warn } from "./lib/ui.mjs";
 
@@ -10,8 +11,12 @@ showBanner();
 const line = (good, yes, no) => (good ? ok(yes) : no && warn(no));
 info(`${os.platform()} ${os.release()} ${os.arch()} · node ${process.version}`);
 line(Number(process.versions.node.split(".")[0]) >= 22, "Node.js ≥ 22", t("Node.js 22 ou plus récent est nécessaire", "Node.js 22 or later is required"));
-const claude = readEnv().CLAUDE_PATH || which("claude");
-line(claude, `Claude Code ${claude ? run(claude, ["--version"], { timeout: 15_000 }).out : ""}`, t("Claude Code non installé : la copie livrée avec le SDK sera utilisée", "Claude Code not installed: the copy bundled with the SDK is used"));
+for (const a of AGENTS.filter((x) => enabledAgents().includes(x.id))) {
+  const bin = a.find();
+  if (!bin) warn(a.id === "claude" ? t("Claude Code non installé : la copie livrée avec le SDK sera utilisée", "Claude Code not installed: the copy bundled with the SDK is used") : t(`${a.name} : choisi mais pas installé (npm run agents)`, `${a.name}: selected but not installed (npm run agents)`));
+  else if (a.signedIn(bin) === false) warn(t(`${a.name} : pas connecté (${a.login})`, `${a.name}: not signed in (${a.login})`));
+  else ok(`${a.name} ${run(bin, ["--version"], { timeout: 15_000 }).out.split("\n")[0]}`);
+}
 line(fs.existsSync(ENV_FILE), t("configuré", "configured"), t("pas configuré : npm run setup", "not configured: npm run setup"));
 line(fs.existsSync(path.join(SERVER, "dist", "index.js")) && fs.existsSync(path.join(SERVER, "hub-dist", "index.html")), t("serveur et app construits", "server and app built"), t("à construire : npm run build", "not built: npm run build"));
 line(service?.installed(), t("démarre avec la session", "starts at login"), t("pas de démarrage automatique : npm run service -- install", "no automatic start: npm run service -- install"));

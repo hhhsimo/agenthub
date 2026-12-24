@@ -23,10 +23,12 @@ export type TerminalState = {
   childPid: number;
   cwd: string;
   createdAt: string;
+  /** Agent hébergé ; absent = Claude Code. */
+  agent?: string;
 };
 
 /** Ce qu'il faut pour démarrer un terminal (fichier temporaire lu puis supprimé par host.ts : l'environnement peut contenir des clés). */
-export type HostSpec = { name: string; cwd: string; argv: string[]; env: Record<string, string>; cols: number; rows: number };
+export type HostSpec = { name: string; cwd: string; argv: string[]; env: Record<string, string>; cols: number; rows: number; agent?: string };
 
 export type Request =
   | { cmd: "info" }

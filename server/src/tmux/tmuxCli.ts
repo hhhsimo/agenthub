@@ -15,6 +15,9 @@ export type Pane = {
   panePid: number;
   currentCommand: string;
   currentPath: string;
+  /** Terminal intégré : agent hébergé et heure de lancement (tmux : lus dans la liste des process). */
+  agent?: string;
+  startedAt?: number;
 };
 
 export async function tmuxAvailable(): Promise<boolean> {
@@ -118,6 +121,13 @@ export function inputLines(screen: string): number {
 /** Colle du texte (bracketed paste : multi-lignes sûr) puis valide avec Entrée. */
 export async function pasteAndSubmit(paneId: string, text: string): Promise<void> {
   await clearInput(paneId);
+  await paste(paneId, text);
+  await new Promise((r) => setTimeout(r, 150));
+  await run(TMUX, ["send-keys", "-t", paneId, "Enter"]);
+}
+
+/** Collage seul : le texte de plusieurs lignes reste un seul message. */
+export async function paste(paneId: string, text: string): Promise<void> {
   const buf = `agent-hub-${process.pid}-${Date.now()}`;
   await new Promise<void>((resolve, reject) => {
     const p = spawn(TMUX, ["load-buffer", "-b", buf, "-"]);
@@ -126,8 +136,6 @@ export async function pasteAndSubmit(paneId: string, text: string): Promise<void
     p.stdin.end(text);
   });
   await run(TMUX, ["paste-buffer", "-p", "-d", "-b", buf, "-t", paneId]);
-  await new Promise((r) => setTimeout(r, 150));
-  await run(TMUX, ["send-keys", "-t", paneId, "Enter"]);
 }
 
 export async function sendKeys(paneId: string, ...keys: string[]): Promise<void> {

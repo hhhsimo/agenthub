@@ -17,10 +17,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: "*/package-lock.json" }
+      # optional assistant, tested for real against a fake API (no account)
+      - run: npm install -g @openai/codex@0.180.0
       # the same command a user runs, without questions
-      - run: npm run setup -- --yes --projects . --no-service
+      - run: npm run setup -- --yes --projects . --agents claude,codex --no-service
       - run: npm --prefix hub run i18n
       - run: npm test
+        env: { REQUIRE_CODEX: "1" }
       - run: npm --prefix hub run test:e2e
       - name: service starts, answers and stops
         run: |

@@ -5,10 +5,12 @@ import { loadConfig } from "../config.js";
 import { HOST } from "../platform.js";
 import { findProjectFor, resolveProjectPath } from "../projects.js";
 import { allSessions, appendMessage, getSession, loadStore, putSession, saveSessionsNow } from "../store.js";
-import { ApiError, EFFORT_LEVELS, PERMISSION_MODES, type EffortLevel, type PermissionMode, type Session } from "../types.js";
+import { ApiError, EFFORT_LEVELS, ENGINE_IDS, PERMISSION_MODES, type EffortLevel, type PermissionMode, type Session } from "../types.js";
 import { SdkSession, type SessionDriver } from "./sdkSession.js";
 import { launchInTerminal } from "../tmux/launch.js";
 import { liveTmuxSession } from "../tmux/monitor.js";
+import { launchCli } from "../cli/monitor.js";
+import type { CliEngine } from "../cli/adapters.js";
 import { conversationOpen, findConversation, readConversation } from "../conversations.js";
 import { imagesMarker, saveImages } from "../uploads.js";
 import { HermesSession } from "../hermes/hermesSession.js";
@@ -94,7 +96,11 @@ export async function createSession(body: CreateSessionBody): Promise<Session> {
   const runIn = body.runIn ?? "sdk";
   if (runIn !== "sdk" && runIn !== "terminal") throw new ApiError(400, "bad_request", tr`runIn doit valoir "sdk" ou "terminal"`);
   const engine = body.engine ?? "claude";
-  if (engine !== "claude" && engine !== "hermes") throw new ApiError(400, "bad_request", tr`engine doit valoir "claude" ou "hermes"`);
+  if (engine !== "claude" && engine !== "hermes" && !isCli(engine)) throw new ApiError(400, "bad_request", tr`engine doit valoir ${ENGINE_IDS.map((e) => `"${e}"`).join(", ")}`);
+  // la reprise suit le moteur de la session d'origine
+  const from = typeof body.resumeFrom === "string" ? getSession(body.resumeFrom)?.engine : undefined;
+  const cli = isCli(engine) ? engine : isCli(from) ? from : undefined;
+  if (cli) return createCliSession(cli, { ...body, ...(body.runIn === "sdk" && from ? { runIn: "terminal" } : {}) });
   if (engine === "hermes") return createHermesSession(body);
   if (runIn === "terminal") return createTerminalSession(body);
   if (body.resumeFrom !== undefined) return resumeInHub(body);
@@ -243,6 +249,43 @@ async function createHermesSession(body: CreateSessionBody): Promise<Session> {
   emit("session.created", { session });
   await driver.send(prompt, images);
   return session;
+}
+
+const isCli = (e: unknown): e is CliEngine => e === "gemini" || e === "codex";
+
+/** §7 decies (v0.17) — Gemini et Codex, toujours dans un terminal. */
+async function createCliSession(engine: CliEngine, body: CreateSessionBody): Promise<Session> {
+  const label = engine === "gemini" ? "Gemini" : "Codex";
+  if (body.runIn !== undefined && body.runIn !== "terminal") throw new ApiError(501, "not_supported", tr`${label} tourne seulement dans un terminal (runIn "terminal")`);
+  const permissionMode = (body.permissionMode ?? "auto") as PermissionMode;
+  const title = typeof body.title === "string" && body.title.trim() ? body.title.trim().slice(0, 80) : undefined;
+  const model = typeof body.model === "string" && body.model.trim() ? body.model.trim() : undefined;
+  const effort = engine === "codex" ? parseEffort(body.effort) : undefined; // Gemini : l'effort fait partie du modèle
+  const openWindow = body.openWindow === undefined ? true : body.openWindow === true;
+  const promptWithImages = () =>
+    [typeof body.prompt === "string" ? body.prompt.trim() : "", imagesMarker(saveImages(body.images))].filter(Boolean).join("\n\n") || undefined;
+  if (body.resumeFrom !== undefined) {
+    const old = typeof body.resumeFrom === "string" ? requireSession(body.resumeFrom) : undefined;
+    if (old?.engine !== engine) throw new ApiError(400, "bad_request", tr`resumeFrom doit être l'id d'une session ${label}`);
+    if (old.status !== "done") throw new ApiError(409, "conflict", tr`La session à reprendre doit être terminée (status done)`);
+    const resumeConversationId = engine === "gemini" ? old.geminiConversationId : old.codexSessionId;
+    if (!resumeConversationId) throw new ApiError(409, "conflict", tr`Cette session n'a pas encore de conversation à reprendre`);
+    if (!fs.existsSync(old.projectPath)) throw new ApiError(404, "not_found", tr`Dossier du projet introuvable`);
+    return launchCli(engine, {
+      cwd: old.projectPath,
+      projectId: findProjectFor(old.projectPath)?.id ?? old.projectId,
+      prompt: promptWithImages(),
+      title: title ?? old.title,
+      permissionMode,
+      model: model ?? old.model,
+      modelChosen: !!model,
+      effort: effort ?? old.effort,
+      resumeConversationId,
+      openWindow,
+    });
+  }
+  const { cwd, project } = resolveProjectPath(body.projectPath);
+  return launchCli(engine, { cwd, projectId: project.id, prompt: promptWithImages(), title, permissionMode, model, effort, openWindow });
 }
 
 function parseMode(v: unknown): PermissionMode {

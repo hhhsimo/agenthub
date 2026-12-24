@@ -1,3 +1,4 @@
+import { enabledEngines } from "./cli/enabled.js";
 import { query, type Query } from "@anthropic-ai/claude-agent-sdk";
 import { clientCount, emit, onEvent } from "./bus.js";
 import { env } from "./config.js";
@@ -145,6 +146,8 @@ function signature(u: ClaudeUsage) {
 }
 
 export async function getUsage(refresh = false): Promise<ClaudeUsage> {
+  // Claude pas choisi : ne jamais le lancer pour lire ses limites.
+  if (!enabledEngines().includes("claude")) return { available: false, windows: [], fetchedAt: new Date().toISOString() };
   if (!refresh && current && Date.now() - Date.parse(current.fetchedAt) < CACHE_MS) return current;
   if (!inflight) {
     inflight = fetchUsage()
@@ -176,7 +179,7 @@ export function startUsageWatch() {
     if (type !== "session.status") return;
     const d = data as { sessionId: string; status: string; previous: string };
     if (d.previous !== "running" || d.status === "running") return;
-    if (getSession(d.sessionId)?.engine === "hermes") return;
+    if ((getSession(d.sessionId)?.engine ?? "claude") !== "claude") return;
     if (afterTurn) clearTimeout(afterTurn);
     afterTurn = setTimeout(() => void getUsage(true), 5000);
   });

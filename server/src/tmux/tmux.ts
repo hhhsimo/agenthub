@@ -20,10 +20,10 @@ export const tmuxAvailable = async () => USE_PTY || cli.tmuxAvailable();
 
 export async function listPanes(): Promise<Pane[]> {
   if (!USE_PTY) return cli.listPanes();
-  return pty.listTerminals().map((t) => ({ paneId: t.paneId, target: `${t.name}:0.0`, panePid: t.childPid, currentCommand: "claude", currentPath: t.cwd }));
+  return pty.listTerminals().map((t) => ({ paneId: t.paneId, target: `${t.name}:0.0`, panePid: t.childPid, currentCommand: t.agent ?? "claude", currentPath: t.cwd, agent: t.agent ?? "claude", startedAt: Date.parse(t.createdAt) }));
 }
 
-/** ptymux ne fait tourner que Claude Code : inutile de chercher parmi les process. */
+/** ptymux sait quel agent il héberge : inutile de chercher parmi les process. */
 export const processTable = async () => (USE_PTY && IS_WIN ? new Map<number, { ppid: number; comm: string }>() : cli.processTable());
 export const paneRunsClaude: typeof cli.paneRunsClaude = (pane, procs) => cli.paneRunsClaude(pane, procs);
 
@@ -50,7 +50,7 @@ export async function paneInfo(paneId: string) {
 const SEQ: Record<string, string> = {
   Up: "\x1b[A", Down: "\x1b[B", Right: "\x1b[C", Left: "\x1b[D", Home: "\x1b[H", End: "\x1b[F",
   PageUp: "\x1b[5~", PageDown: "\x1b[6~", Enter: "\r", Escape: "\x1b", Tab: "\t", BTab: "\x1b[Z", Space: " ",
-  BSpace: "\x7f", "C-c": "\x03", "C-e": "\x05", "C-u": "\x15",
+  BSpace: "\x7f", "C-c": "\x03", "C-e": "\x05", "C-u": "\x15", "C-k": "\x0b", "M-j": "\x1bj",
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -84,14 +84,21 @@ export async function pasteAndSubmit(paneId: string, text: string): Promise<void
   await pty.input(paneId, "\r");
 }
 
+/** Colle sans valider. */
+export async function paste(paneId: string, text: string): Promise<void> {
+  if (!USE_PTY) return cli.paste(paneId, text);
+  await pty.paste(paneId, text);
+}
+
 /* ---------- créer, fermer, fenêtres ---------- */
 
-export async function newTmuxSession(name: string, cwd: string, argv: string[], env: Record<string, string>): Promise<{ paneId: string; target: string }> {
+export async function newTmuxSession(name: string, cwd: string, argv: string[], env: Record<string, string>, agent?: string): Promise<{ paneId: string; target: string }> {
   if (!USE_PTY) return cli.newTmuxSession(name, cwd, argv, env);
   const t = await pty.startTerminal({
     name,
     cwd,
     argv,
+    ...(agent ? { agent } : {}),
     cols: 120,
     rows: 40,
     // le hook (hooks/agent-hub-hook.mjs) dit au serveur quel terminal parle

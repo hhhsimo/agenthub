@@ -178,6 +178,7 @@ server.listen(socket, () => {
     childPid: child.pid,
     cwd: spec.cwd,
     createdAt: new Date().toISOString(),
+    ...(spec.agent ? { agent: spec.agent } : {}),
   };
   // écrit d'un coup : le serveur lit ce dossier en permanence
   const tmp = `${stateFile(spec.name)}.tmp`;

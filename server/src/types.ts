@@ -1,6 +1,6 @@
 // Types du contrat — voir ../../docs/API.md. Toute modification ici doit suivre le contrat.
 
-export const CONTRACT_VERSION = "0.16";
+export const CONTRACT_VERSION = "0.17";
 
 /** v0.15 — ce que cette machine sait faire (macOS et Windows n'offrent pas la même chose). */
 export type HostInfo = {
@@ -50,9 +50,14 @@ export type Project = {
   lastActivityAt?: string;
   lastClaudeAt?: string;
   claudeConversations?: number;
+  agents?: { engine: "claude" | "gemini" | "codex"; conversations: number; lastAt?: string }[]; // v0.17
   stack?: string[];
   hasClaudeMd?: boolean;
 };
+
+/** IA que le serveur sait piloter. */
+export type EngineId = "claude" | "gemini" | "codex" | "hermes";
+export const ENGINE_IDS: EngineId[] = ["claude", "gemini", "codex", "hermes"];
 
 export type SessionStatus = "running" | "waiting_permission" | "waiting_input" | "done" | "error";
 export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions" | "auto";
@@ -136,10 +141,12 @@ export type Session = {
   tmux?: { target: string; launchedByHub?: boolean };
   terminal?: { pid: number; tty?: string; app?: string };
   error?: string;
-  engine?: "claude" | "hermes";
+  engine?: EngineId;
   effort?: EffortLevel;
   reasoning?: string;
   hermesSessionId?: string;
+  geminiConversationId?: string; // v0.17 (§7 decies)
+  codexSessionId?: string; // v0.17 (§7 decies)
   context?: { usedTokens: number; sizeTokens: number };
 };
 

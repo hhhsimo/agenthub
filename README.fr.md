@@ -1,17 +1,19 @@
 <p align="center"><img src="docs/logo.svg" alt="agenthub" width="420"></p>
 
-<p align="center"><b>Lance et pilote Claude Code sur ton ordinateur, depuis ton téléphone.</b><br>macOS et Windows · hébergé chez toi · <a href="README.md">English</a></p>
+<p align="center"><b>Lance et pilote Claude Code, Gemini et Codex sur ton ordinateur, depuis ton téléphone.</b><br>macOS et Windows · hébergé chez toi · <a href="README.md">English</a></p>
 
 ---
 
-agenthub tourne sur l'ordinateur où tu codes. Ouvre-le depuis ton téléphone, une tablette ou un autre PC, choisis un projet, et un vrai terminal Claude Code démarre sur ta machine. Tu le suis, tu lui réponds et tu valides ce qu'il fait, où que tu sois.
+agenthub tourne sur l'ordinateur où tu codes. Ouvre-le depuis ton téléphone, une tablette ou un autre PC, choisis un projet, et un vrai terminal Claude Code, Gemini ou Codex démarre sur ta machine. Tu le suis, tu lui réponds et tu valides ce qu'il fait, où que tu sois.
 
 ## Ce que ça fait
 
-- **Terminaux à distance.** Un toucher ouvre le vrai Claude Code interactif dans le dossier d'un projet, avec tes réglages, tes skills et tes connecteurs. Une fenêtre s'ouvre aussi sur l'ordinateur, et les deux côtés pilotent la même session. Tu peux lire l'écran du terminal, envoyer du texte ou des touches, le fermer, reprendre une conversation passée.
-- **Agents sans terminal.** La même chose en direct sous forme de conversation, sans rien ouvrir sur l'ordinateur.
-- **Validations.** Quand Claude demande une permission ou pose une question, tu réponds depuis le téléphone.
-- **Projets.** Retrouve tes dossiers et tes conversations Claude Code passées.
+- **L'IA de ton choix.** Claude Code, Gemini (Antigravity CLI), Codex, ou des modèles locaux. Un seul ou plusieurs, avec tes propres comptes. [Comment ça marche](docs/assistants.fr.md)
+- **Changer d'IA en cours de route.** « Continuer avec… » passe une conversation à une autre IA, avec un résumé préparé sur ton ordinateur.
+- **Terminaux à distance.** Un toucher ouvre le vrai outil interactif dans le dossier d'un projet, avec tes réglages, tes skills et tes connecteurs. Une fenêtre s'ouvre aussi sur l'ordinateur, et les deux côtés pilotent la même session. Tu peux lire l'écran du terminal, envoyer du texte ou des touches, le fermer, reprendre une conversation passée.
+- **Agents sans terminal** (Claude et modèles locaux). La même chose en direct sous forme de conversation, sans rien ouvrir sur l'ordinateur.
+- **Validations.** Quand un agent demande une permission ou pose une question, tu réponds depuis le téléphone.
+- **Projets.** Retrouve tes dossiers, et ceux où Claude Code, Gemini ou Codex a déjà travaillé.
 - **Ton ordinateur en un coup d'œil.** Écran ou fenêtre en direct, processeur, mémoire, GPU, serveurs de dev, lancement d'applis.
 - **Dictée** (facultatif). Maintiens pour parler ; la transcription se fait sur ton ordinateur avec whisper.cpp.
 - **Notifications** quand un agent a besoin de toi ou a fini.
@@ -21,7 +23,7 @@ L'app, les messages du serveur et l'installeur parlent **français et anglais**.
 
 ## Installer
 
-Il faut [Node.js](https://nodejs.org) 22 ou plus récent et [Git](https://git-scm.com). [Claude Code](https://code.claude.com/docs/en/setup) est recommandé ; sans lui, agenthub utilise la copie livrée avec le Claude Agent SDK.
+Il faut [Node.js](https://nodejs.org) 22 ou plus récent et [Git](https://git-scm.com). L'installeur t'aide pour les assistants IA.
 
 **macOS**
 
@@ -43,7 +45,7 @@ cd agenthub
 npm run setup
 ```
 
-L'installeur demande où sont tes projets, crée un token secret, construit le tout, et propose les parties facultatives : la dictée et le démarrage avec ta session. À la fin, il affiche un lien et un QR code : scanne-le avec ton téléphone et tu es connecté.
+L'installeur demande où sont tes projets et **quels assistants IA tu veux**, crée un token secret, construit le tout, et propose les parties facultatives : la dictée et le démarrage avec ta session. À la fin, il affiche un lien et un QR code : scanne-le avec ton téléphone et tu es connecté.
 
 ## Commandes utiles
 
@@ -55,6 +57,7 @@ L'installeur demande où sont tes projets, crée un token secret, construit le t
 | `npm start` | Lance le serveur dans cette fenêtre |
 | `npm run service -- install` | Le lance en arrière-plan et à chaque ouverture de session |
 | `npm run service -- status` | Aussi `start`, `stop`, `restart`, `logs`, `uninstall` |
+| `npm run agents` | Choisit les assistants IA : Claude, Gemini, Codex, modèles locaux |
 | `npm run voice` | Installe la dictée (whisper.cpp et un modèle) |
 | `npm run update` | Récupère la dernière version, reconstruit, redémarre |
 | `npm run doctor` | Vérifie l'installation et dit quoi corriger |
@@ -68,6 +71,8 @@ Rien ne se met à jour tout seul : c'est toi qui décides quand lancer `npm run 
 | Terminaux à distance | tmux s'il est installé, sinon intégrés | intégrés (ConPTY) |
 | Fenêtre sur l'ordinateur | Terminal | Windows Terminal, sinon la console |
 | Sessions `claude` ouvertes à la main | lecture seule ; pilotables si ouvertes dans tmux | lecture seule |
+| Codex | oui | oui |
+| Gemini | oui | non testé |
 | Écran, fenêtres, applis | oui ; demande l'autorisation Enregistrement de l'écran | oui ; pas quand la session est verrouillée |
 | Dictée | whisper.cpp par Homebrew | version compilée de whisper.cpp |
 | Démarrage avec la session | LaunchAgent | dossier Démarrage |
@@ -86,6 +91,10 @@ tailscale serve --bg 8787
 Ton téléphone atteint alors agenthub à l'adresse `https://<ordinateur>.<tailnet>.ts.net`, visible seulement par tes appareils. Les navigateurs exigent HTTPS pour la dictée, les notifications et l'installation sur l'écran d'accueil : ça vaut donc le coup même à la maison.
 
 **N'ouvre jamais le port sur internet.** Quiconque a le token contrôle ton ordinateur. Voir [SECURITY.md](SECURITY.md) (en anglais).
+
+## Connexion à Gemini et à Codex
+
+Lance `agy login` ou `codex login` une fois sur l'ordinateur. Chaque outil garde ses identifiants ; agenthub ne les voit jamais. Détails, limites et conditions de chaque fournisseur : [docs/assistants.fr.md](docs/assistants.fr.md).
 
 ## Connexion à Claude
 
@@ -114,6 +123,7 @@ L'installeur écrit les deux fichiers. Aucun n'est jamais commité.
 | `KEEP_AWAKE` | activé | `0` laisse l'ordinateur se mettre en veille pendant que le serveur tourne |
 | `WHISPER_BIN`, `WHISPER_SERVER_BIN`, `WHISPER_MODEL`, `FFMPEG_BIN`, `WHISPER_THREADS` | trouvés tout seuls | Dictée |
 | `WIDGET_TAILSCALE_LOGIN` | aucun | Compte Tailscale autorisé à lire `GET /api/widget` sans token |
+| `AGY_BIN`, `CODEX_BIN` | trouvés tout seuls | Imposer un exécutable Gemini ou Codex |
 | `LMSTUDIO_URL`, `HERMES_BIN` | trouvés tout seuls | Modèles locaux |
 | `CONFIG_PATH`, `DATA_DIR`, `AGENT_HUB_HOME` | `./config.json`, `./data`, `~/.agent-hub` | Emplacements de stockage |
 
@@ -123,6 +133,7 @@ L'installeur écrit les deux fichiers. Aucun n'est jamais commité.
 |---|---|---|
 | `projectRoots` | `[]` | Dossiers dont les sous-dossiers sont tes projets |
 | `projects` | `[]` | Projets en plus : `{ "path": "~/code/site", "name": "Site" }` |
+| `engines` | Claude, plus ceux installés | Assistants IA proposés, le préféré d'abord : `["claude", "gemini", "codex", "hermes"]` |
 | `defaultPermissionMode` | `"auto"` | `default`, `acceptEdits`, `plan`, `auto` ou `bypassPermissions`, quand l'app ne choisit pas |
 | `alwaysAsk` | `[]` | Outils à toujours valider, par exemple `["Bash"]`, ou `["*"]` |
 | `tmuxEnabled` | `true` | Terminaux à distance activés ou non |
@@ -131,7 +142,7 @@ L'installeur écrit les deux fichiers. Aucun n'est jamais commité.
 | `transcribeVocabulary` | `[]` | Noms et jargon pour aider la dictée |
 | `hermes` | `{}` | `defaultPermissionMode` (`"default"`), `lite` (`true`), `autoWarm` (`false`), `drop` |
 
-Les dossiers où tu as déjà utilisé Claude Code apparaissent aussi comme projets.
+Les dossiers où tu as déjà utilisé Claude Code, Gemini ou Codex apparaissent aussi comme projets.
 
 ## Comment ça marche
 
@@ -139,6 +150,6 @@ Les dossiers où tu as déjà utilisé Claude Code apparaissent aussi comme proj
 
 ## Licence
 
-[MIT](LICENSE). Le Claude Agent SDK et Claude Code s'installent à part et ont leurs propres conditions.
+[MIT](LICENSE). Le Claude Agent SDK, Claude Code, Antigravity CLI et Codex s'installent à part et ont leurs propres conditions.
 
-agenthub est un projet indépendant. Il n'est ni affilié à Anthropic, ni approuvé ou parrainé par Anthropic. « Claude » et « Claude Code » sont des marques d'Anthropic.
+agenthub est un projet indépendant. Il n'est ni affilié à Anthropic, Google ou OpenAI, ni approuvé ou parrainé par eux. « Claude » et « Claude Code » sont des marques d'Anthropic ; « Gemini » et « Antigravity », de Google ; « ChatGPT » et « Codex », d'OpenAI.

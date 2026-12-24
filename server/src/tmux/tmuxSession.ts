@@ -83,7 +83,7 @@ type Held = {
  * Messages : transcript .jsonl. Statuts : hooks Claude Code. Prompt : tmux paste-buffer.
  */
 export class TmuxSession implements SessionDriver {
-  private tail?: TranscriptTail;
+  protected tail?: TranscriptTail;
   private held = new Map<string, Held>();
 
   constructor(
@@ -116,7 +116,7 @@ export class TmuxSession implements SessionDriver {
   private lastEntry: { type?: string; stopReason?: string; interrupted?: boolean } = {};
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private onEntry(entry: any, initial: boolean) {
+  protected onEntry(entry: any, initial: boolean) {
     for (const ev of parseEntry(entry)) {
       if (ev.type === "title") {
         if (this.session.title !== ev.title) {
@@ -201,7 +201,7 @@ export class TmuxSession implements SessionDriver {
     if (this.session.status === "done") this.setStatus(this.inferStatusFromTranscript());
   }
 
-  private updated() {
+  protected updated() {
     this.session.updatedAt = new Date().toISOString();
     saveSessionsSoon();
     emit("session.updated", { session: this.session });

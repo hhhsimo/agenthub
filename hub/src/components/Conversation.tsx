@@ -6,7 +6,7 @@ import { TerminalView } from "./TerminalView";
 import { useHub } from "../store";
 import { ensureLoaded, fetchSession, interrupt } from "../hub";
 import { SessionMenu } from "./SessionMenu";
-import { defaultMode, EFFORT_LABEL, modeLabel, shortModel } from "../lib/modes";
+import { defaultMode, EFFORT_LABEL, modeLabel, shortModel, cliLabel, isCli } from "../lib/modes";
 import { displayTitle } from "../lib/sessions";
 import { activityOf } from "../lib/activity";
 import { usd } from "../lib/format";
@@ -99,6 +99,14 @@ export function Conversation({ id }: { id: string }) {
                 </span>
               </>
             )}
+            {isCli(session.engine) && (
+              <>
+                <span className="sep" />
+                <span className="engine-tag" title={session.model ?? undefined}>
+                  {cliLabel(session.engine, session.model)}
+                </span>
+              </>
+            )}
             {!hermes && session.effort && (
               <>
                 <span className="sep" />
@@ -123,7 +131,7 @@ export function Conversation({ id }: { id: string }) {
               <>
                 <span className="sep" />
                 <span>
-                  {tr`${session.stats.turns} tour${session.stats.turns > 1 ? "s" : ""}${hermes ? " · local" : ` · ${usd(session.stats.costUsd)}`}`}
+                  {tr`${session.stats.turns} tour${session.stats.turns > 1 ? "s" : ""}${hermes ? " · local" : isCli(session.engine) ? "" : ` · ${usd(session.stats.costUsd)}`}`}
                 </span>
               </>
             )}
